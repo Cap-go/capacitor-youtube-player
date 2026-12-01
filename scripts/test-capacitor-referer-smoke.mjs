@@ -37,8 +37,8 @@ function assertMarker(relativePath) {
 }
 
 function installDependencies() {
-  const platformPackage = `@capacitor/${platform}@^8.0.0`;
-  run('bun', ['add', '@capacitor/core@^8.0.0', '@capacitor/cli@^8.0.0', platformPackage, repoRoot]);
+  const platformPackage = `@capacitor/${platform}@^9.0.0`;
+  run('bun', ['add', '@capacitor/core@^9.0.0', '@capacitor/cli@^9.0.0', platformPackage, repoRoot]);
 }
 
 function writeAppFiles() {
@@ -80,8 +80,8 @@ function buildAndroidApp() {
 }
 
 function buildIosApp() {
-  assertMarker('node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift');
-  assertMarker('node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift');
+  assertMarker('node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift');
+  assertMarker('node_modules/@capacitor/ios/Sources/Capacitor/WebViewAssetHandler.swift');
 
   const appDir = path.join(tempRoot, 'ios', 'App');
   const xcodeArgs = fs.existsSync(path.join(appDir, 'App.xcworkspace'))
