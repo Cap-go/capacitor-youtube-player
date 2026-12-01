@@ -212,7 +212,7 @@ Why this is useful:
 - Opt-in only: nothing changes until you enable it.
 - Scoped safely: only YouTube hosts are affected.
 - Existing request-level `Referer` headers still win.
-- Works on both iOS and Android for Capacitor `8.x`.
+- Works on both iOS and Android for Capacitor `9.x`.
 
 Enable it in your Capacitor config:
 
@@ -238,7 +238,7 @@ Good defaults:
 - Leave `refererHeader` alone unless your integration needs a different valid `http` or `https` origin.
 
 Compatibility:
-- Supported on Capacitor `8.x`.
+- Supported on Capacitor `9.x`.
 - The patch is applied only for installed native platforms, so iOS-only and Android-only apps are both supported.
 
 ## API
