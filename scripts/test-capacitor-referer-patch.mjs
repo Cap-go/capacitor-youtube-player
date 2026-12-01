@@ -12,16 +12,16 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const fixtureFiles = [
   ['node_modules/@capacitor/ios/package.json', 'node_modules/@capacitor/ios/package.json'],
   [
-    'node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift',
-    'node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift',
+    'node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift',
+    'node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift',
   ],
   [
-    'node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift',
-    'node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift',
+    'node_modules/@capacitor/ios/Sources/Capacitor/WebViewAssetHandler.swift',
+    'node_modules/@capacitor/ios/Sources/Capacitor/WebViewAssetHandler.swift',
   ],
   [
-    'node_modules/@capacitor/ios/Capacitor/Capacitor/CAPBridgeViewController.swift',
-    'node_modules/@capacitor/ios/Capacitor/Capacitor/CAPBridgeViewController.swift',
+    'node_modules/@capacitor/ios/Sources/Capacitor/CAPBridgeViewController.swift',
+    'node_modules/@capacitor/ios/Sources/Capacitor/CAPBridgeViewController.swift',
   ],
   ['node_modules/@capacitor/android/package.json', 'node_modules/@capacitor/android/package.json'],
   [
@@ -82,15 +82,15 @@ test('patches the relevant Capacitor native files when enabled', () => {
   assert.equal(result.changedFiles.length, 5);
 
   assert.match(
-    readPatchedFile(tempRoot, 'node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift'),
+    readPatchedFile(tempRoot, 'node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift'),
     /CAPGO_YOUTUBE_REFERER_PATCH/,
   );
   assert.match(
-    readPatchedFile(tempRoot, 'node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift'),
+    readPatchedFile(tempRoot, 'node_modules/@capacitor/ios/Sources/Capacitor/WebViewAssetHandler.swift'),
     /setRequestConfiguration/,
   );
   assert.match(
-    readPatchedFile(tempRoot, 'node_modules/@capacitor/ios/Capacitor/Capacitor/CAPBridgeViewController.swift'),
+    readPatchedFile(tempRoot, 'node_modules/@capacitor/ios/Sources/Capacitor/CAPBridgeViewController.swift'),
     /setRequestConfiguration\(configuration\)/,
   );
   assert.match(
@@ -143,9 +143,9 @@ test('patches only iOS files when Android is not installed', () => {
 
   assert.equal(result.applied, true);
   assert.deepEqual(result.changedFiles.sort(), [
-    'node_modules/@capacitor/ios/Capacitor/Capacitor/CAPBridgeViewController.swift',
-    'node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift',
-    'node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift',
+    'node_modules/@capacitor/ios/Sources/Capacitor/CAPBridgeViewController.swift',
+    'node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift',
+    'node_modules/@capacitor/ios/Sources/Capacitor/WebViewAssetHandler.swift',
   ]);
 });
 

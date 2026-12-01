@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const PATCH_MARKER = 'CAPGO_YOUTUBE_REFERER_PATCH';
-export const SUPPORTED_CAPACITOR_MAJOR = '8.';
+export const SUPPORTED_CAPACITOR_MAJOR = '9.';
 export const DEFAULT_REFERER = 'https://www.youtube.com';
 
 export const IOS_PACKAGE_JSON = path.join('node_modules', '@capacitor', 'ios', 'package.json');
@@ -105,7 +105,7 @@ export function ensureSupportedCapacitorVersion(rootDir, packageJsonPath) {
   const { version } = readJSON(file);
   if (typeof version !== 'string' || !version.startsWith(SUPPORTED_CAPACITOR_MAJOR)) {
     throw new Error(
-      `Unsupported Capacitor package version "${version}" in ${packageJsonPath}. This patch currently supports Capacitor 8.x only.`,
+      `Unsupported Capacitor package version "${version}" in ${packageJsonPath}. This patch currently supports Capacitor 9.x only.`,
     );
   }
 }

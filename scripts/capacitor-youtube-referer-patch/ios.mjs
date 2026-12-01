@@ -6,7 +6,7 @@ export const IOS_HTTP_REQUEST_HANDLER = path.join(
   'node_modules',
   '@capacitor',
   'ios',
-  'Capacitor',
+  'Sources',
   'Capacitor',
   'Plugins',
   'HttpRequestHandler.swift',
@@ -15,7 +15,7 @@ export const IOS_WEBVIEW_ASSET_HANDLER = path.join(
   'node_modules',
   '@capacitor',
   'ios',
-  'Capacitor',
+  'Sources',
   'Capacitor',
   'WebViewAssetHandler.swift',
 );
@@ -23,7 +23,7 @@ export const IOS_BRIDGE_VIEW_CONTROLLER = path.join(
   'node_modules',
   '@capacitor',
   'ios',
-  'Capacitor',
+  'Sources',
   'Capacitor',
   'CAPBridgeViewController.swift',
 );
