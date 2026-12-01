@@ -80,8 +80,8 @@ function buildAndroidApp() {
 }
 
 function buildIosApp() {
-  assertMarker('node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift');
-  assertMarker('node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewAssetHandler.swift');
+  assertMarker('node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift');
+  assertMarker('node_modules/@capacitor/ios/Sources/Capacitor/WebViewAssetHandler.swift');
 
   const appDir = path.join(tempRoot, 'ios', 'App');
   const xcodeArgs = fs.existsSync(path.join(appDir, 'App.xcworkspace'))
