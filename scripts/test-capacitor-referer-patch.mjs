@@ -13,6 +13,7 @@ import {
   isYoutubeRelatedHost,
   IOS_PACKAGE_JSON,
   listUnpatchedRefererTargets,
+  withYoutubePlayerPrefix,
 } from './capacitor-youtube-referer-patch/shared.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -268,4 +269,18 @@ test('patches only Android files when iOS is not installed', () => {
     'node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/WebViewLocalServer.java',
     'node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/plugin/util/HttpRequestHandler.java',
   ]);
+});
+
+test('prefixes patch failures with [YoutubePlayer] exactly once', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-errors-'));
+
+  assert.throws(
+    () => applyCapacitorYoutubeRefererPatch(tempRoot, { plugins: { YoutubePlayer: { patchRefererHeader: true } } }),
+    (error) => error.message.startsWith('[YoutubePlayer] Unable to find') && !error.message.includes('[YoutubePlayer] [YoutubePlayer]'),
+  );
+
+  const alreadyPrefixed = new Error('[YoutubePlayer] already prefixed');
+  assert.equal(withYoutubePlayerPrefix(alreadyPrefixed), alreadyPrefixed);
+  assert.equal(withYoutubePlayerPrefix(new Error('boom')).message, '[YoutubePlayer] boom');
+  assert.equal(withYoutubePlayerPrefix('plain').message, '[YoutubePlayer] plain');
 });

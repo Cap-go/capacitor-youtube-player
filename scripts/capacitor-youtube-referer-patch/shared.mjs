@@ -4,6 +4,7 @@ import path from 'node:path';
 export const PATCH_MARKER = 'CAPGO_YOUTUBE_REFERER_PATCH';
 export const PATCH_HOST_REVISION = 'googlevideo.com';
 export const SUPPORTED_CAPACITOR_MAJOR = '9.';
+export const ERROR_PREFIX = '[YoutubePlayer]';
 export const DEFAULT_REFERER = 'https://www.youtube.com';
 
 /** @param {string | null | undefined} host */
@@ -208,4 +209,17 @@ export function applyPatch(rootDir, relativePath, patcher) {
   }
 
   return false;
+}
+
+/**
+ * Ensures a patch failure message starts with the `[YoutubePlayer]` prefix exactly once.
+ * @param {unknown} error
+ * @returns {Error}
+ */
+export function withYoutubePlayerPrefix(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.startsWith(ERROR_PREFIX)) {
+    return error instanceof Error ? error : new Error(message);
+  }
+  return new Error(`${ERROR_PREFIX} ${message}`, { cause: error });
 }

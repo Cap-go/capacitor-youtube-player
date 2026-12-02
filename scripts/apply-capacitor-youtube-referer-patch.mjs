@@ -13,6 +13,7 @@ import {
   listUnpatchedRefererTargets,
   parseCapacitorConfig,
   readText,
+  withYoutubePlayerPrefix,
 } from './capacitor-youtube-referer-patch/shared.mjs';
 import { ANDROID_PATCH_TARGETS } from './capacitor-youtube-referer-patch/android.mjs';
 import { IOS_PATCH_TARGETS } from './capacitor-youtube-referer-patch/ios.mjs';
@@ -42,6 +43,14 @@ function getInstalledPlatformPatches(rootDir) {
 }
 
 export function applyCapacitorYoutubeRefererPatch(rootDir, config = {}) {
+  try {
+    return applyPatchesToApp(rootDir, config);
+  } catch (error) {
+    throw withYoutubePlayerPrefix(error);
+  }
+}
+
+function applyPatchesToApp(rootDir, config) {
   const patchConfig = getPatchConfig(config);
   const alreadyPatched = isAlreadyPatched(rootDir);
 
@@ -126,7 +135,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     main();
   } catch (error) {
-    console.error(error instanceof Error ? error.message : error);
+    console.error(withYoutubePlayerPrefix(error).message);
     process.exit(1);
   }
 }

@@ -236,7 +236,7 @@ What happens when it is enabled:
 - YouTube-related hosts are touched, including `youtube.com`, `youtube-nocookie.com`, `youtu.be`, `googlevideo.com`, `ytimg.com`, and `gstatic.com`.
 - Requests that already define any `Referer` header keep their original value.
 - `refererHeader` is optional and defaults to `https://www.youtube.com`.
-- If the patch cannot be applied, `npx cap sync` fails with a `[YoutubePlayer]` error instead of failing silently at runtime.
+- If the patch cannot be applied, `npx cap sync` fails with an error message that starts with `[YoutubePlayer]` instead of failing silently at runtime.
 
 Verify after sync (optional):
 
