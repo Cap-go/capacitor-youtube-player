@@ -240,11 +240,20 @@ What happens when it is enabled:
 
 Verify after sync (optional):
 
-From an app install, confirm the patch marker is present:
+From an app install, confirm the patch marker is present. Run only the commands for native platforms you actually have installed:
+
+iOS:
 
 ```bash
-grep -R CAPGO_YOUTUBE_REFERER_PATCH node_modules/@capacitor/ios/Sources node_modules/@capacitor/android/capacitor/src/main/java
-grep -R googlevideo.com node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/plugin/util/HttpRequestHandler.java
+grep -R CAPGO_YOUTUBE_REFERER_PATCH node_modules/@capacitor/ios/Sources
+grep googlevideo.com node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift
+```
+
+Android:
+
+```bash
+grep -R CAPGO_YOUTUBE_REFERER_PATCH node_modules/@capacitor/android/capacitor/src/main/java
+grep googlevideo.com node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/plugin/util/HttpRequestHandler.java
 ```
 
 From a plugin repository checkout, run the patch unit tests:
