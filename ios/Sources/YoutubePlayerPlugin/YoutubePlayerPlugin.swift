@@ -259,8 +259,13 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                     var absolute = new URL(url, document.baseURI);
                     if (absolute.protocol !== 'https:' && absolute.protocol !== 'http:') { return url; }
                     if (!shouldProxyHost(absolute.hostname)) { return url; }
-                    absolute.protocol = proxyScheme + ':';
-                    return absolute.href;
+                    var href = absolute.href;
+                    if (absolute.protocol === 'https:') {
+                        href = proxyScheme + ':' + href.slice('https:'.length);
+                    } else if (absolute.protocol === 'http:') {
+                        href = proxyScheme + ':' + href.slice('http:'.length);
+                    }
+                    return href;
                 } catch (error) {
                     return url;
                 }

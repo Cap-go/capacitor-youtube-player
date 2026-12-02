@@ -1,6 +1,11 @@
 import path from 'node:path';
 
-import { DEFAULT_REFERER, PATCH_MARKER, replaceOnce } from './shared.mjs';
+import {
+  DEFAULT_REFERER,
+  PATCH_MARKER,
+  isRefererPatchContentCurrent,
+  replaceOnce,
+} from './shared.mjs';
 
 export const IOS_HTTP_REQUEST_HANDLER = path.join(
   'node_modules',
@@ -39,25 +44,20 @@ export const IOS_PATCH_TARGETS = [
  * @param {string} content
  * @returns {string}
  */
-function patchIosHttpRequestHandler(content) {
-  if (content.includes(PATCH_MARKER)) {
-    return content;
-  }
+const LEGACY_IOS_IS_YOUTUBE_HOST = `private func isYoutubeHost(_ url: URL?) -> Bool {
+    guard let host = url?.host?.lowercased() else {
+        return false
+    }
 
-  const helperAnchor = `private func lowerCaseHeaderDictionary(_ headers: [AnyHashable: Any]) -> [String: Any] {
-    // Lowercases the key of the headers dictionary.
-    return Dictionary(uniqueKeysWithValues: headers.map({ (key: AnyHashable, value: Any) in
-        return (String(describing: key).lowercased(), value)
-    }))
-}
-`;
+    return host == "youtube.com" ||
+        host.hasSuffix(".youtube.com") ||
+        host == "youtube-nocookie.com" ||
+        host.hasSuffix(".youtube-nocookie.com") ||
+        host == "youtu.be" ||
+        host.hasSuffix(".youtu.be")
+}`;
 
-  const helperBlock = `${helperAnchor}
-private func hasHeader(_ headers: [String: Any], named name: String) -> Bool {
-    headers.keys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
-}
-
-private func isYoutubeHost(_ url: URL?) -> Bool {
+const CURRENT_IOS_IS_YOUTUBE_HOST = `private func isYoutubeHost(_ url: URL?) -> Bool {
     guard let host = url?.host?.lowercased() else {
         return false
     }
@@ -74,7 +74,39 @@ private func isYoutubeHost(_ url: URL?) -> Bool {
         host.hasSuffix(".ytimg.com") ||
         host == "gstatic.com" ||
         host.hasSuffix(".gstatic.com")
+}`;
+
+function upgradeIosHttpRequestHandlerHostList(content) {
+  if (content.includes(CURRENT_IOS_IS_YOUTUBE_HOST)) {
+    return content;
+  }
+
+  return replaceOnce(content, LEGACY_IOS_IS_YOUTUBE_HOST, CURRENT_IOS_IS_YOUTUBE_HOST, 'iOS HttpRequestHandler host list upgrade');
 }
+
+function patchIosHttpRequestHandler(content) {
+  if (isRefererPatchContentCurrent(content, IOS_HTTP_REQUEST_HANDLER)) {
+    return content;
+  }
+
+  if (content.includes(PATCH_MARKER)) {
+    return upgradeIosHttpRequestHandlerHostList(content);
+  }
+
+  const helperAnchor = `private func lowerCaseHeaderDictionary(_ headers: [AnyHashable: Any]) -> [String: Any] {
+    // Lowercases the key of the headers dictionary.
+    return Dictionary(uniqueKeysWithValues: headers.map({ (key: AnyHashable, value: Any) in
+        return (String(describing: key).lowercased(), value)
+    }))
+}
+`;
+
+  const helperBlock = `${helperAnchor}
+private func hasHeader(_ headers: [String: Any], named name: String) -> Bool {
+    headers.keys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+}
+
+${CURRENT_IOS_IS_YOUTUBE_HOST}
 
 private func isValidYoutubeReferer(_ referer: String?) -> Bool {
     guard

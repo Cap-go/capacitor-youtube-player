@@ -240,9 +240,17 @@ What happens when it is enabled:
 
 Verify after sync (optional):
 
+From an app install, confirm the patch marker is present:
+
 ```bash
-node --test node_modules/@capgo/capacitor-youtube-player/scripts/test-capacitor-referer-patch.mjs
 grep -R CAPGO_YOUTUBE_REFERER_PATCH node_modules/@capacitor/ios/Sources node_modules/@capacitor/android/capacitor/src/main/java
+grep -R googlevideo.com node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/plugin/util/HttpRequestHandler.java
+```
+
+From a plugin repository checkout, run the patch unit tests:
+
+```bash
+bun run test:patch
 ```
 
 With iOS SPM, Capacitor still resolves `node_modules/@capacitor/ios`, so a successful patch in `node_modules` applies to SPM builds as well.

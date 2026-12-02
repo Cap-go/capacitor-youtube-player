@@ -202,6 +202,36 @@ test('detects missing patch markers before cap sync applies them', () => {
   assert.equal(unpatched.length, 5);
 });
 
+test('upgrades a legacy patch to include streaming and asset hosts', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-upgrade-'));
+  copyFixture(tempRoot);
+
+  const config = {
+    plugins: {
+      YoutubePlayer: {
+        patchRefererHeader: true,
+      },
+    },
+  };
+
+  applyCapacitorYoutubeRefererPatch(tempRoot, config);
+  const handlerPath = 'node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift';
+  const streamingHosts = `        host == "googlevideo.com" ||
+        host.hasSuffix(".googlevideo.com") ||
+        host == "ytimg.com" ||
+        host.hasSuffix(".ytimg.com") ||
+        host == "gstatic.com" ||
+        host.hasSuffix(".gstatic.com")`;
+  const legacyHandler = readPatchedFile(tempRoot, handlerPath).replace(` ||
+${streamingHosts}`, '');
+  fs.writeFileSync(path.join(tempRoot, handlerPath), legacyHandler);
+  assert.doesNotMatch(legacyHandler, /googlevideo\.com/);
+
+  const result = applyCapacitorYoutubeRefererPatch(tempRoot, config);
+  assert.equal(result.changedFiles.includes(handlerPath), true);
+  assert.match(readPatchedFile(tempRoot, handlerPath), /googlevideo\.com/);
+});
+
 test('patches include googlevideo host matching after apply', () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-hosts-'));
   copyFixture(tempRoot);

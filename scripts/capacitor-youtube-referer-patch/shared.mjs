@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const PATCH_MARKER = 'CAPGO_YOUTUBE_REFERER_PATCH';
+export const PATCH_HOST_REVISION = 'googlevideo.com';
 export const SUPPORTED_CAPACITOR_MAJOR = '9.';
 export const DEFAULT_REFERER = 'https://www.youtube.com';
 
@@ -33,12 +34,46 @@ export function isYoutubeRelatedHost(host) {
  * @param {Array<{ targets: Array<[string, Function]> }>} installedPlatforms
  * @returns {string[]}
  */
+export function isRefererPatchMarkerPresent(content) {
+  return content.includes(PATCH_MARKER);
+}
+
+export function isRefererPatchHostListCurrent(content) {
+  return content.includes(PATCH_HOST_REVISION);
+}
+
+/**
+ * HttpRequestHandler patches must include the expanded YouTube host list.
+ * @param {string} relativePath
+ * @returns {boolean}
+ */
+export function requiresRefererPatchHostRevision(relativePath) {
+  return (
+    relativePath.includes('HttpRequestHandler.swift') || relativePath.includes('HttpRequestHandler.java')
+  );
+}
+
+/**
+ * @param {string} content
+ * @param {string} relativePath
+ * @returns {boolean}
+ */
+export function isRefererPatchContentCurrent(content, relativePath) {
+  if (!isRefererPatchMarkerPresent(content)) {
+    return false;
+  }
+  if (requiresRefererPatchHostRevision(relativePath) && !isRefererPatchHostListCurrent(content)) {
+    return false;
+  }
+  return true;
+}
+
 export function listUnpatchedRefererTargets(rootDir, installedPlatforms) {
   const unpatched = [];
   for (const { targets } of installedPlatforms) {
     for (const [relativePath] of targets) {
       const file = path.join(rootDir, relativePath);
-      if (fileExists(file) && !readText(file).includes(PATCH_MARKER)) {
+      if (fileExists(file) && !isRefererPatchContentCurrent(readText(file), relativePath)) {
         unpatched.push(relativePath);
       }
     }
