@@ -46,6 +46,18 @@ class YoutubePlayerTests: XCTestCase {
         )
     }
 
+    func testProxiedHostIncludesGooglevideo() {
+        XCTAssertTrue(YoutubePlayerRefererURLSchemeHandler.isProxiedHost("r4---sn-test.googlevideo.com"))
+        XCTAssertFalse(YoutubePlayerRefererURLSchemeHandler.isProxiedHost("example.com"))
+    }
+
+    func testGooglevideoProxyUrlConversion() {
+        let proxyURL = URL(string: "capgo-youtube://r4---sn-test.googlevideo.com/videoplayback?itag=18")!
+        let httpsURL = YoutubePlayerRefererURLSchemeHandler.httpsURL(from: proxyURL)
+        XCTAssertEqual(httpsURL?.host, "r4---sn-test.googlevideo.com")
+        XCTAssertEqual(httpsURL?.scheme, "https")
+    }
+
     // MARK: - Frame Validation Tests
 
     func testFrameValidationAcceptsMinimumSize() throws {
