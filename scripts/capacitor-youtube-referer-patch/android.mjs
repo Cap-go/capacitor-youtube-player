@@ -87,7 +87,13 @@ import com.getcapacitor.PluginConfig;
             host.equals("youtube-nocookie.com") ||
             host.endsWith(".youtube-nocookie.com") ||
             host.equals("youtu.be") ||
-            host.endsWith(".youtu.be");
+            host.endsWith(".youtu.be") ||
+            host.equals("googlevideo.com") ||
+            host.endsWith(".googlevideo.com") ||
+            host.equals("ytimg.com") ||
+            host.endsWith(".ytimg.com") ||
+            host.equals("gstatic.com") ||
+            host.endsWith(".gstatic.com");
     }
 
     private static boolean isValidYoutubeReferer(String refererValue) {

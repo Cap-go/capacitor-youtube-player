@@ -67,7 +67,13 @@ private func isYoutubeHost(_ url: URL?) -> Bool {
         host == "youtube-nocookie.com" ||
         host.hasSuffix(".youtube-nocookie.com") ||
         host == "youtu.be" ||
-        host.hasSuffix(".youtu.be")
+        host.hasSuffix(".youtu.be") ||
+        host == "googlevideo.com" ||
+        host.hasSuffix(".googlevideo.com") ||
+        host == "ytimg.com" ||
+        host.hasSuffix(".ytimg.com") ||
+        host == "gstatic.com" ||
+        host.hasSuffix(".gstatic.com")
 }
 
 private func isValidYoutubeReferer(_ referer: String?) -> Bool {

@@ -6,6 +6,14 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { applyCapacitorYoutubeRefererPatch } from './apply-capacitor-youtube-referer-patch.mjs';
+import { ANDROID_PATCH_TARGETS } from './capacitor-youtube-referer-patch/android.mjs';
+import { IOS_PATCH_TARGETS } from './capacitor-youtube-referer-patch/ios.mjs';
+import {
+  ensureSupportedCapacitorVersion,
+  isYoutubeRelatedHost,
+  IOS_PACKAGE_JSON,
+  listUnpatchedRefererTargets,
+} from './capacitor-youtube-referer-patch/shared.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -147,6 +155,70 @@ test('patches only iOS files when Android is not installed', () => {
     'node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift',
     'node_modules/@capacitor/ios/Sources/Capacitor/WebViewAssetHandler.swift',
   ]);
+});
+
+test('Capacitor 9 fixtures match the supported patch major', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-cap9-'));
+  copyFixture(tempRoot, iosFixtureFiles);
+
+  assert.doesNotThrow(() => ensureSupportedCapacitorVersion(tempRoot, IOS_PACKAGE_JSON));
+});
+
+test('recognizes YouTube streaming and asset hosts', () => {
+  assert.equal(isYoutubeRelatedHost('www.youtube.com'), true);
+  assert.equal(isYoutubeRelatedHost('r4---sn-test.googlevideo.com'), true);
+  assert.equal(isYoutubeRelatedHost('i.ytimg.com'), true);
+  assert.equal(isYoutubeRelatedHost('www.gstatic.com'), true);
+  assert.equal(isYoutubeRelatedHost('example.com'), false);
+});
+
+test('leaves no unpatched Capacitor files on Capacitor 9 fixtures when enabled', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-verify-'));
+  copyFixture(tempRoot);
+
+  applyCapacitorYoutubeRefererPatch(tempRoot, {
+    plugins: {
+      YoutubePlayer: {
+        patchRefererHeader: true,
+      },
+    },
+  });
+
+  const unpatched = listUnpatchedRefererTargets(tempRoot, [
+    { targets: IOS_PATCH_TARGETS },
+    { targets: ANDROID_PATCH_TARGETS },
+  ]);
+  assert.deepEqual(unpatched, []);
+});
+
+test('detects missing patch markers before cap sync applies them', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-missing-markers-'));
+  copyFixture(tempRoot);
+
+  const unpatched = listUnpatchedRefererTargets(tempRoot, [
+    { targets: IOS_PATCH_TARGETS },
+    { targets: ANDROID_PATCH_TARGETS },
+  ]);
+  assert.equal(unpatched.length, 5);
+});
+
+test('patches include googlevideo host matching after apply', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-hosts-'));
+  copyFixture(tempRoot);
+
+  applyCapacitorYoutubeRefererPatch(tempRoot, {
+    plugins: {
+      YoutubePlayer: {
+        patchRefererHeader: true,
+      },
+    },
+  });
+
+  const iosHandler = readPatchedFile(
+    tempRoot,
+    'node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift',
+  );
+  assert.match(iosHandler, /googlevideo\.com/);
 });
 
 test('patches only Android files when iOS is not installed', () => {

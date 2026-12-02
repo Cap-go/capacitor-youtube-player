@@ -5,6 +5,47 @@ export const PATCH_MARKER = 'CAPGO_YOUTUBE_REFERER_PATCH';
 export const SUPPORTED_CAPACITOR_MAJOR = '9.';
 export const DEFAULT_REFERER = 'https://www.youtube.com';
 
+/** @param {string | null | undefined} host */
+export function isYoutubeRelatedHost(host) {
+  if (!host) {
+    return false;
+  }
+  const normalized = host.toLowerCase();
+  const exactHosts = new Set([
+    'youtube.com',
+    'youtube-nocookie.com',
+    'youtu.be',
+    'googlevideo.com',
+    'ytimg.com',
+    'gstatic.com',
+  ]);
+  for (const exact of exactHosts) {
+    if (normalized === exact || normalized.endsWith(`.${exact}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * List Capacitor native files that still miss the patch marker.
+ * @param {string} rootDir
+ * @param {Array<{ targets: Array<[string, Function]> }>} installedPlatforms
+ * @returns {string[]}
+ */
+export function listUnpatchedRefererTargets(rootDir, installedPlatforms) {
+  const unpatched = [];
+  for (const { targets } of installedPlatforms) {
+    for (const [relativePath] of targets) {
+      const file = path.join(rootDir, relativePath);
+      if (fileExists(file) && !readText(file).includes(PATCH_MARKER)) {
+        unpatched.push(relativePath);
+      }
+    }
+  }
+  return unpatched;
+}
+
 export const IOS_PACKAGE_JSON = path.join('node_modules', '@capacitor', 'ios', 'package.json');
 export const ANDROID_PACKAGE_JSON = path.join('node_modules', '@capacitor', 'android', 'package.json');
 
