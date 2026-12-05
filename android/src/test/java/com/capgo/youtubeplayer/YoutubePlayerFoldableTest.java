@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import com.getcapacitor.JSObject;
 import java.io.File;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -82,5 +83,27 @@ public class YoutubePlayerFoldableTest {
         for (String required : new String[] { "orientation", "screenSize", "smallestScreenSize", "screenLayout" }) {
             assertTrue("configChanges is missing " + required + ": " + configChanges, flags.contains(required));
         }
+    }
+
+    @Test
+    public void legacyLaunchOnlyReactsToItsOwnSignals() {
+        JSObject ready = new JSObject();
+        ready.put("message", "ready");
+        ready.put(YoutubePlayerActivity.EXTRA_LAUNCH_ID, "launch-2");
+        JSObject staleReady = new JSObject();
+        staleReady.put(YoutubePlayerActivity.EXTRA_LAUNCH_ID, "launch-1");
+
+        assertEquals(YoutubePlayerActivity.LaunchEvent.READY, YoutubePlayerActivity.classify(ready, "launch-2"));
+        assertEquals(
+            YoutubePlayerActivity.LaunchEvent.CLOSED,
+            YoutubePlayerActivity.classify(new YoutubePlayerActivity.ActivityDestroyedSignal("launch-2"), "launch-2")
+        );
+        // The bus replays its last message to new subscribers: a stale signal must not settle a new launch.
+        assertEquals(YoutubePlayerActivity.LaunchEvent.IGNORED, YoutubePlayerActivity.classify(staleReady, "launch-2"));
+        assertEquals(
+            YoutubePlayerActivity.LaunchEvent.IGNORED,
+            YoutubePlayerActivity.classify(new YoutubePlayerActivity.ActivityDestroyedSignal("launch-1"), "launch-2")
+        );
+        assertEquals(YoutubePlayerActivity.LaunchEvent.IGNORED, YoutubePlayerActivity.classify("other", "launch-2"));
     }
 }

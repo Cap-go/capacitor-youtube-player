@@ -21,6 +21,34 @@ public class YoutubePlayerActivity extends AppCompatActivity {
     private YouTubePlayer youTubePlayer;
     private String videoId;
     private String playerId;
+    private String launchId;
+
+    static final String EXTRA_LAUNCH_ID = "launchId";
+
+    /** Outcome of a bus message for the legacy launch identified by a launch id. */
+    enum LaunchEvent {
+        READY,
+        CLOSED,
+        IGNORED
+    }
+
+    /**
+     * Maps a bus message to the legacy launch it belongs to. The bus replays its last message to
+     * new subscribers, so messages from an earlier activity (ready or destroyed) must not settle
+     * a newer launch.
+     */
+    static LaunchEvent classify(@Nullable Object message, @Nullable String launchId) {
+        if (launchId == null || message == null) {
+            return LaunchEvent.IGNORED;
+        }
+        if (message instanceof ActivityDestroyedSignal) {
+            return launchId.equals(((ActivityDestroyedSignal) message).launchId) ? LaunchEvent.CLOSED : LaunchEvent.IGNORED;
+        }
+        if (message instanceof JSObject) {
+            return launchId.equals(((JSObject) message).getString(EXTRA_LAUNCH_ID)) ? LaunchEvent.READY : LaunchEvent.IGNORED;
+        }
+        return LaunchEvent.IGNORED;
+    }
 
     private static YoutubePlayerActivity currentInstance;
 
@@ -52,6 +80,7 @@ public class YoutubePlayerActivity extends AppCompatActivity {
 
         videoId = getIntent().getStringExtra("videoId");
         playerId = getIntent().getStringExtra("playerId");
+        launchId = getIntent().getStringExtra(EXTRA_LAUNCH_ID);
         boolean startFullscreen = getIntent().getBooleanExtra("fullscreen", true);
 
         Log.d(TAG, "Creating player for videoId: " + videoId + ", playerId: " + playerId + ", fullscreen: " + startFullscreen);
@@ -75,6 +104,7 @@ public class YoutubePlayerActivity extends AppCompatActivity {
 
                     JSObject result = new JSObject();
                     result.put("message", "Youtube Player View initialized.");
+                    result.put(EXTRA_LAUNCH_ID, launchId);
                     RxBus.publish(result);
 
                     player.loadVideo(videoId, 0f);
@@ -118,7 +148,7 @@ public class YoutubePlayerActivity extends AppCompatActivity {
         if (currentInstance == this) {
             currentInstance = null;
         }
-        RxBus.publish(new ActivityDestroyedSignal());
+        RxBus.publish(new ActivityDestroyedSignal(launchId));
         if (youTubePlayerView != null) {
             youTubePlayerView.release();
         }
@@ -130,5 +160,13 @@ public class YoutubePlayerActivity extends AppCompatActivity {
     }
 
     /** Marker published when the fullscreen activity is destroyed. */
-    static final class ActivityDestroyedSignal {}
+    static final class ActivityDestroyedSignal {
+
+        @Nullable
+        final String launchId;
+
+        ActivityDestroyedSignal(@Nullable String launchId) {
+            this.launchId = launchId;
+        }
+    }
 }
