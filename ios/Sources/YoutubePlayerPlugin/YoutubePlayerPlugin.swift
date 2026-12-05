@@ -260,8 +260,14 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         players[playerId] = playerInstance
         modalViewController.dismiss(animated: true) { [weak self] in
             guard let self = self else { return }
+            // Only reparent the player that was dismissed: a new player may have been created
+            // under the same id while the modal was animating out. In that case just drop the stale view.
+            guard let restored = self.players[playerId], restored.containerView === playerInstance.containerView else {
+                playerInstance.containerView.removeFromSuperview()
+                completion()
+                return
+            }
             // Use the latest stored frame: the app may have re-synced it (fold, rotation) while fullscreen.
-            let restored = self.players[playerId] ?? playerInstance
             restored.containerView.removeFromSuperview()
             restored.containerView.autoresizingMask = []
             restored.containerView.frame = restored.frame.cgRect

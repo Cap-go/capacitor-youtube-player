@@ -37,6 +37,8 @@ const ui = {
 };
 
 let playerReady = false;
+let initializing = false;
+let androidInlineNoFullscreen = false;
 let fullscreenActive = false;
 let inlineNativePlayer = false;
 let frameSyncQueued = false;
@@ -105,6 +107,12 @@ const toggleControls = (enabled) => {
     ui.newVideoId,
     ui.loadVideo,
   ].forEach(toggle);
+  if (enabled && androidInlineNoFullscreen) {
+    ui.fullscreen.disabled = true;
+    ui.fullscreen.title = 'Fullscreen is not available for Android inline players.';
+  } else {
+    ui.fullscreen.title = '';
+  }
 };
 
 const removePlayerListeners = () => {
@@ -240,6 +248,19 @@ const ensurePlayerReady = (action) => {
 };
 
 const initializePlayer = async () => {
+  // Ignore taps while a player is being created (createPlayer/initialize can take a few seconds).
+  if (initializing) return;
+  initializing = true;
+  ui.init.disabled = true;
+  try {
+    await initializePlayerOnce();
+  } finally {
+    initializing = false;
+    ui.init.disabled = false;
+  }
+};
+
+const initializePlayerOnce = async () => {
   if (playerReady) {
     await destroyPlayer();
   }
@@ -292,6 +313,9 @@ const initializePlayer = async () => {
 
     playerReady = true;
     inlineNativePlayer = inline;
+    // Android inline overlays have no native fullscreen transition (toggleFullScreen only emits
+    // fullscreenChange there), so the demo does not offer it in that mode.
+    androidInlineNoFullscreen = inline && Capacitor.getPlatform() === 'android';
     lastSyncedFrame = inline ? `${frame.x},${frame.y},${frame.width},${frame.height}` : '';
     fullscreenActive = false;
     registerPlayerListeners();
@@ -339,6 +363,7 @@ const destroyPlayer = async () => {
   } finally {
     playerReady = false;
     inlineNativePlayer = false;
+    androidInlineNoFullscreen = false;
     lastSyncedFrame = '';
     fullscreenActive = false;
     toggleControls(false);
