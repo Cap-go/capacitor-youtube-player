@@ -106,4 +106,13 @@ public class YoutubePlayerFoldableTest {
         );
         assertEquals(YoutubePlayerActivity.LaunchEvent.IGNORED, YoutubePlayerActivity.classify("other", "launch-2"));
     }
+
+    @Test
+    public void recreationForConfigChangeDoesNotCloseThePendingLaunch() {
+        // Recreated for a configuration change: the new instance keeps the intent (same launch id)
+        // and publishes ready itself, so the launch must stay pending.
+        assertFalse(YoutubePlayerActivity.shouldSignalClosed(true));
+        // Back / finish / system kill: the launch is settled as closed.
+        assertTrue(YoutubePlayerActivity.shouldSignalClosed(false));
+    }
 }

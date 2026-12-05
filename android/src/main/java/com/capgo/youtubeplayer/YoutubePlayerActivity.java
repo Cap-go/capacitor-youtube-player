@@ -50,6 +50,15 @@ public class YoutubePlayerActivity extends AppCompatActivity {
         return LaunchEvent.IGNORED;
     }
 
+    /**
+     * A destroy caused by a configuration change (one not declared in configChanges) is followed by
+     * a new instance of this activity with the same intent, hence the same launch id, which will
+     * publish its own ready signal. Only a real close may settle the pending launch as closed.
+     */
+    static boolean shouldSignalClosed(boolean isChangingConfigurations) {
+        return !isChangingConfigurations;
+    }
+
     private static YoutubePlayerActivity currentInstance;
 
     /** Returns the current active player instance, or null if not ready. */
@@ -148,7 +157,9 @@ public class YoutubePlayerActivity extends AppCompatActivity {
         if (currentInstance == this) {
             currentInstance = null;
         }
-        RxBus.publish(new ActivityDestroyedSignal(launchId));
+        if (shouldSignalClosed(isChangingConfigurations())) {
+            RxBus.publish(new ActivityDestroyedSignal(launchId));
+        }
         if (youTubePlayerView != null) {
             youTubePlayerView.release();
         }
