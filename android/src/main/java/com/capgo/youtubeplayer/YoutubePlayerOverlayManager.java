@@ -2,6 +2,7 @@ package com.capgo.youtubeplayer;
 
 import android.annotation.SuppressLint;
 import android.graphics.Color;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -89,13 +90,25 @@ final class YoutubePlayerOverlayManager {
             return;
         }
         float density = bridge.getActivity().getResources().getDisplayMetrics().density;
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) player.containerView.getLayoutParams();
+        applyFrame(player.containerView, frame, density);
+        player.frame = frame;
+    }
+
+    /**
+     * Applies a CSS-pixel frame to an overlay container. The parent (Capacitor's CoordinatorLayout)
+     * replaces the FrameLayout.LayoutParams set at creation with its own MarginLayoutParams subclass,
+     * so only MarginLayoutParams may be assumed here; casting to FrameLayout.LayoutParams threw a
+     * ClassCastException on the first setPlayerFrame call (e.g. when the app re-syncs after a fold).
+     */
+    static void applyFrame(View containerView, YoutubePlayerFrame frame, float density) {
+        ViewGroup.LayoutParams current = containerView.getLayoutParams();
+        ViewGroup.MarginLayoutParams params =
+            current instanceof ViewGroup.MarginLayoutParams ? (ViewGroup.MarginLayoutParams) current : new FrameLayout.LayoutParams(0, 0);
         params.width = Math.round(frame.width * density);
         params.height = Math.round(frame.height * density);
         params.leftMargin = Math.round(frame.x * density);
         params.topMargin = Math.round(frame.y * density);
-        player.containerView.setLayoutParams(params);
-        player.frame = frame;
+        containerView.setLayoutParams(params);
     }
 
     void destroy(String playerId) {

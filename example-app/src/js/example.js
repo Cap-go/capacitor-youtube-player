@@ -9,8 +9,8 @@ const PLAYER_ID = 'yt-player';
 
 const ui = {
   videoId: document.getElementById('videoId'),
-  width: document.getElementById('playerWidth'),
-  height: document.getElementById('playerHeight'),
+  displayMode: document.getElementById('displayMode'),
+  wrapper: document.getElementById('playerWrapper'),
   autoplay: document.getElementById('autoplay'),
   loop: document.getElementById('loopPlaylist'),
   init: document.getElementById('initButton'),
@@ -38,6 +38,9 @@ const ui = {
 
 let playerReady = false;
 let fullscreenActive = false;
+let inlineNativePlayer = false;
+let frameSyncQueued = false;
+let lastSyncedFrame = '';
 const registeredEvents = [];
 
 const formatDetails = (details) => {
@@ -139,8 +142,27 @@ const registerCapacitorListeners = async () => {
   for (const eventName of events) {
     const handle = await YoutubePlayer.addListener(eventName, (event) => {
       log(`Capacitor event: ${eventName}`, event);
+      if (eventName === 'fullscreenChange') {
+        handleFullscreenChange(event);
+      }
     });
     capgoListeners.push(handle);
+  }
+};
+
+// The native fullscreen view has its own close button, so keep the demo state in sync with it.
+const handleFullscreenChange = (event) => {
+  fullscreenActive = Boolean(event?.isFullscreen);
+  if (!fullscreenActive && playerReady && Capacitor.isNativePlatform() && !inlineNativePlayer) {
+    // Closing the legacy fullscreen player destroys it natively.
+    removePlayerListeners();
+    playerReady = false;
+    lastSyncedFrame = '';
+    toggleControls(false);
+    setStatus('not initialised (fullscreen player closed)');
+    unregisterCapacitorListeners().catch((error) => log('Failed to remove listeners', error));
+  } else if (!fullscreenActive) {
+    queuePlayerFrameSync();
   }
 };
 
@@ -169,6 +191,46 @@ const parseNumber = (value, fallback) => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
+// Viewport frame (CSS px) of the 16:9 player box. Native inline players are drawn above the
+// WebView at this frame, so it must be re-sent whenever the layout moves (resize, fold, scroll).
+const measurePlayerFrame = () => {
+  const rect = ui.wrapper.getBoundingClientRect();
+  return {
+    x: Math.round(rect.left),
+    y: Math.round(rect.top),
+    width: Math.max(200, Math.round(rect.width)),
+    height: Math.max(200, Math.round(rect.height)),
+  };
+};
+
+const syncPlayerFrame = async () => {
+  frameSyncQueued = false;
+  if (!playerReady || !inlineNativePlayer) return;
+  const frame = measurePlayerFrame();
+  const key = `${frame.x},${frame.y},${frame.width},${frame.height}`;
+  if (key === lastSyncedFrame) return;
+  const sizeChanged = !lastSyncedFrame.endsWith(`,${frame.width},${frame.height}`);
+  lastSyncedFrame = key;
+  try {
+    await YoutubePlayer.setPlayerFrame({ playerId: PLAYER_ID, ...frame });
+    if (sizeChanged) {
+      log('Player frame synced to layout.', frame);
+    }
+  } catch (error) {
+    log('Failed to sync player frame', error);
+  }
+};
+
+const queuePlayerFrameSync = () => {
+  if (frameSyncQueued) return;
+  frameSyncQueued = true;
+  requestAnimationFrame(() => {
+    syncPlayerFrame().catch((error) => log('Unexpected frame sync error', error));
+  });
+};
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
 const ensurePlayerReady = (action) => {
   if (!playerReady) {
     log(`Cannot ${action} before initialising the player.`);
@@ -188,20 +250,24 @@ const initializePlayer = async () => {
     return;
   }
 
-  const width = Math.max(200, parseNumber(ui.width.value, 640));
-  const height = Math.max(200, parseNumber(ui.height.value, 360));
   const autoplay = ui.autoplay.checked ? 1 : 0;
+  const inline = Capacitor.isNativePlatform() && ui.displayMode.value === 'inline';
 
   try {
     setStatus('initialising...');
-    log('Initialising player', { videoId, width, height, autoplay });
+    // Show the player box first so it can be measured.
+    ui.section.hidden = false;
+    await nextFrame();
+    const frame = measurePlayerFrame();
+    const playerSize = { width: frame.width, height: frame.height };
+    log('Initialising player', { videoId, mode: inline ? 'inline' : 'default', frame, autoplay });
 
     await registerCapacitorListeners();
 
-    const result = await YoutubePlayer.initialize({
+    const options = {
       playerId: PLAYER_ID,
       videoId,
-      playerSize: { width, height },
+      playerSize,
       fullscreen: false,
       debug: true,
       playerVars: {
@@ -211,16 +277,22 @@ const initializePlayer = async () => {
         modestbranding: 1,
         playsinline: 1,
       },
-    });
+    };
+    const result = inline
+      ? await YoutubePlayer.createPlayer({ ...options, playerFrame: frame })
+      : await YoutubePlayer.initialize(options);
 
     if (!result?.playerReady) {
       setStatus('failed to initialise');
       log('Player initialisation did not report ready state.', result);
+      ui.section.hidden = true;
       await unregisterCapacitorListeners();
       return;
     }
 
     playerReady = true;
+    inlineNativePlayer = inline;
+    lastSyncedFrame = inline ? `${frame.x},${frame.y},${frame.width},${frame.height}` : '';
     fullscreenActive = false;
     registerPlayerListeners();
     toggleControls(true);
@@ -241,8 +313,11 @@ const initializePlayer = async () => {
     } catch (err) {
       log('Unable to set initial volume', err);
     }
+    // The page may have reflowed while the player loaded.
+    queuePlayerFrameSync();
   } catch (error) {
     setStatus('error');
+    ui.section.hidden = true;
     await unregisterCapacitorListeners();
     log('Error while initialising player', error);
   }
@@ -263,6 +338,8 @@ const destroyPlayer = async () => {
     log('Error while destroying player', error);
   } finally {
     playerReady = false;
+    inlineNativePlayer = false;
+    lastSyncedFrame = '';
     fullscreenActive = false;
     toggleControls(false);
     setStatus('not initialised');
@@ -302,8 +379,8 @@ const stopVideo = async () => {
 const toggleFullscreen = async () => {
   if (!ensurePlayerReady('toggle fullscreen')) return;
   try {
-    const result = await YoutubePlayer.toggleFullScreen({ playerId: PLAYER_ID, isFullScreen: fullscreenActive });
     const nextFullscreenState = !fullscreenActive;
+    const result = await YoutubePlayer.toggleFullScreen({ playerId: PLAYER_ID, isFullScreen: nextFullscreenState });
     fullscreenActive = nextFullscreenState;
     log(`Fullscreen ${nextFullscreenState ? 'enabled' : 'disabled'}.`, result);
   } catch (error) {
@@ -459,6 +536,13 @@ ui.refreshInfo.addEventListener('click', () => {
 ui.clearLog.addEventListener('click', () => {
   ui.log.textContent = 'Logs cleared.';
 });
+
+window.addEventListener('resize', queuePlayerFrameSync);
+window.addEventListener('orientationchange', queuePlayerFrameSync);
+window.addEventListener('scroll', queuePlayerFrameSync, { passive: true });
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(queuePlayerFrameSync).observe(ui.wrapper);
+}
 
 toggleControls(false);
 setStatus('not initialised');
