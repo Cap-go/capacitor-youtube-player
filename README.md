@@ -30,6 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
+- **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Players**: `initialize()` or `createPlayer()`, `setPlayerFrame()` for native inline players, and `destroy()`.
 - **Playback**: `playVideo()`, `pauseVideo()`, `stopVideo()` and `seekTo()`.
 - **Load content**: by video ID, by URL, or as a playlist with `nextVideo()` and `previousVideo()`.
@@ -64,6 +65,13 @@ npx cap sync
 Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
 
 No plugin API was removed: the JavaScript API of v9 is the same as v8.
+
+## Foldables, tablets and split screen
+
+Fullscreen players re-lay out when the device folds or unfolds. Inline players stay on the frame you set, so call `setPlayerFrame` with the new position and size after a fold, unfold, window resize or layout change. A `ResizeObserver` on the player's box (as the example app uses) catches size changes; a fold can also move a fixed-size box, so re-read its position from a window `resize` listener too.
+
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: the legacy fullscreen player keeps playing through a fold instead of restarting the video.
 
 ## Install
 

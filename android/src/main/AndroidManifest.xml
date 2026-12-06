@@ -9,7 +9,7 @@
         android:supportsRtl="true">
         <activity
             android:name="com.capgo.youtubeplayer.YoutubePlayerActivity"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
     </application>
 

@@ -13,6 +13,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import org.json.JSONObject;
 
 @CapacitorPlugin(name = "YoutubePlayer")
@@ -175,22 +176,29 @@ public class YoutubePlayer extends Plugin {
         intent.putExtra("videoId", videoId);
         intent.putExtra("playerId", playerId);
         intent.putExtra("fullscreen", fullscreen);
-        getActivity().startActivity(intent);
+        String launchId = UUID.randomUUID().toString();
+        intent.putExtra(YoutubePlayerActivity.EXTRA_LAUNCH_ID, launchId);
 
         disposeFullscreenSubscription();
         fullscreenReadySubscription = RxBus.subscribe((o) -> {
-            if (o instanceof YoutubePlayerActivity.ActivityDestroyedSignal) {
-                disposeFullscreenSubscription();
-                return;
-            }
-            if (o instanceof JSObject) {
-                disposeFullscreenSubscription();
-                String message = ((JSObject) o).getString("message");
-                JSObject ret = new JSObject();
-                ret.put("value", message);
-                call.resolve(ret);
+            switch (YoutubePlayerActivity.classify(o, launchId)) {
+                case READY:
+                    disposeFullscreenSubscription();
+                    JSObject ret = new JSObject();
+                    ret.put("value", ((JSObject) o).getString("message"));
+                    call.resolve(ret);
+                    break;
+                case CLOSED:
+                    // Closed (back, or recreated) before the player was ready: settle the call so the
+                    // app is not left waiting forever.
+                    disposeFullscreenSubscription();
+                    call.reject("Player closed before it was ready");
+                    break;
+                default:
+                    break;
             }
         });
+        getActivity().startActivity(intent);
     }
 
     private void disposeFullscreenSubscription() {

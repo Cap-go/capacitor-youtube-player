@@ -32,16 +32,6 @@
         background: #f5f5f5;
         color: #1f1f1f;
       }
-      @media (prefers-color-scheme: dark) {
-        body {
-          background: #111;
-          color: #f5f5f5;
-        }
-        .card {
-          background: #1c1c1c;
-          box-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
-        }
-      }
       main {
         max-width: 960px;
         margin: 0 auto;
@@ -107,9 +97,6 @@
         border: 1px solid rgba(60, 60, 60, 0.35);
         color: inherit;
       }
-      button + button {
-        margin-left: 8px;
-      }
       .field-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -122,16 +109,31 @@
         gap: 10px;
         margin-bottom: 16px;
       }
+      /* Fluid 16:9 player box. Native inline players are positioned over it with setPlayerFrame,
+         the web iframe fills it. It never gets wider than the card, and on short wide screens
+         (unfolded, landscape) it stays short enough to fit the viewport. The plugin needs at least
+         200x200 CSS px, hence the min-height on narrow folded screens. */
       .player-shell {
-        width: 100%;
-        min-height: 220px;
+        width: min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 120px) * 16 / 9));
+        aspect-ratio: 16 / 9;
+        min-width: 200px;
+        min-height: 200px;
         background: #000;
         border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
         overflow: hidden;
-        margin-bottom: 16px;
+        margin: 0 auto 16px;
+      }
+      .player-shell > iframe,
+      .player-shell > #yt-player {
+        display: block;
+        width: 100% !important;
+        height: 100% !important;
+        border: 0;
+      }
+      .hint {
+        margin-top: 6px;
+        font-size: 0.85rem;
+        opacity: 0.75;
       }
       pre.log {
         font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
@@ -151,6 +153,21 @@
         align-items: center;
         gap: 10px;
       }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #111;
+          color: #f5f5f5;
+        }
+        .card {
+          background: #1c1c1c;
+          box-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -168,12 +185,12 @@
             <input id="videoId" value="M7lc1UVf-VE" autocomplete="off" />
           </div>
           <div>
-            <label for="playerWidth">Width (px)</label>
-            <input id="playerWidth" type="number" value="640" min="200" max="1920" />
-          </div>
-          <div>
-            <label for="playerHeight">Height (px)</label>
-            <input id="playerHeight" type="number" value="360" min="200" max="1080" />
+            <label for="displayMode">Native display</label>
+            <select id="displayMode">
+              <option value="inline" selected>Inline (follows the page)</option>
+              <option value="fullscreen">Fullscreen (legacy)</option>
+            </select>
+            <p class="hint">The player is sized from the 16:9 box below and re-synced on resize, fold and scroll.</p>
           </div>
         </div>
         <div class="controls-row">
