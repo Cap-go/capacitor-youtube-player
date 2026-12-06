@@ -68,7 +68,7 @@ No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Foldables, tablets and split screen
 
-Fullscreen players re-lay out when the device folds or unfolds. Inline players stay on the frame you set, so call `setPlayerFrame` with the new size after a fold, unfold or window resize (for example from a `ResizeObserver` on the player's box, as the example app does).
+Fullscreen players re-lay out when the device folds or unfolds. Inline players stay on the frame you set, so call `setPlayerFrame` with the new position and size after a fold, unfold, window resize or layout change. A `ResizeObserver` on the player's box (as the example app uses) catches size changes; a fold can also move a fixed-size box, so re-read its position from a window `resize` listener too.
 
 - **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
 - **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: the legacy fullscreen player keeps playing through a fold instead of restarting the video.
