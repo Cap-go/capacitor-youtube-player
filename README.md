@@ -30,7 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
-- **Foldable ready**: tested on iPhone Duo folded, unfolded and while folding. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
+- **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Players**: `initialize()` or `createPlayer()`, `setPlayerFrame()` for native inline players, and `destroy()`.
 - **Playback**: `playVideo()`, `pauseVideo()`, `stopVideo()` and `seekTo()`.
 - **Load content**: by video ID, by URL, or as a playlist with `nextVideo()` and `previousVideo()`.
@@ -68,10 +68,10 @@ No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Foldables, tablets and split screen
 
-The player re-lays out inline and in fullscreen when the device folds or unfolds.
+Fullscreen players re-lay out when the device folds or unfolds. Inline players stay on the frame you set, so call `setPlayerFrame` with the new size after a fold, unfold or window resize (for example from a `ResizeObserver` on the player's box, as the example app does).
 
-- **iPhone Duo**: tested on the folded cover screen, the unfolded inner screen, and while folding and unfolding live.
-- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: The plugin follows the live window size instead of a size cached at launch.
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: the legacy fullscreen player keeps playing through a fold instead of restarting the video.
 
 ## Install
 
