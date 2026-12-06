@@ -10,8 +10,10 @@ import {
   ensureSupportedCapacitorVersion,
   fileExists,
   getPatchConfig,
+  listUnpatchedRefererTargets,
   parseCapacitorConfig,
   readText,
+  withYoutubePlayerPrefix,
 } from './capacitor-youtube-referer-patch/shared.mjs';
 import { ANDROID_PATCH_TARGETS } from './capacitor-youtube-referer-patch/android.mjs';
 import { IOS_PATCH_TARGETS } from './capacitor-youtube-referer-patch/ios.mjs';
@@ -41,6 +43,14 @@ function getInstalledPlatformPatches(rootDir) {
 }
 
 export function applyCapacitorYoutubeRefererPatch(rootDir, config = {}) {
+  try {
+    return applyPatchesToApp(rootDir, config);
+  } catch (error) {
+    throw withYoutubePlayerPrefix(error);
+  }
+}
+
+function applyPatchesToApp(rootDir, config) {
   const patchConfig = getPatchConfig(config);
   const alreadyPatched = isAlreadyPatched(rootDir);
 
@@ -68,6 +78,15 @@ export function applyCapacitorYoutubeRefererPatch(rootDir, config = {}) {
       if (applyPatch(rootDir, relativePath, patcher)) {
         changedFiles.push(relativePath);
       }
+    }
+  }
+
+  if (patchConfig.enabled) {
+    const unpatched = listUnpatchedRefererTargets(rootDir, installedPlatforms);
+    if (unpatched.length > 0) {
+      throw new Error(
+        `[YoutubePlayer] plugins.YoutubePlayer.patchRefererHeader is enabled but the Capacitor Referer patch is not installed in:\n${unpatched.map((file) => `  - ${file}`).join('\n')}\nInstall @capgo/capacitor-youtube-player, then run npx cap sync. This is unrelated to npm allowScripts.`,
+      );
     }
   }
 
@@ -113,5 +132,10 @@ function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
+  try {
+    main();
+  } catch (error) {
+    console.error(withYoutubePlayerPrefix(error).message);
+    process.exit(1);
+  }
 }

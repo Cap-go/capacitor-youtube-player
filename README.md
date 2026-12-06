@@ -209,9 +209,13 @@ The plugin now proxies YouTube requests from its internal player WebView and inj
 
 `refererHeader` defaults to `https://www.youtube.com` when omitted. This is separate from `patchRefererHeader`, which only patches Capacitor's main WebView during `cap sync`.
 
+Error 153 with `patchRefererHeader: true` usually means either the native iOS player path (fixed by the plugin `WKWebView` proxy above) or the main WebView patch never ran. The config block alone does nothing without `@capgo/capacitor-youtube-player` in app dependencies and a successful `npx cap sync`.
+
 ## Fix YouTube Referer Blocking in the Main WebView
 
 If YouTube works inside the plugin but breaks when the same app loads YouTube pages, embeds, or APIs through Capacitor's main WebView, this plugin can ship the fix for you.
+
+Install `@capgo/capacitor-youtube-player` in app `dependencies` (not only `capacitor.config.ts`). Capacitor runs this plugin's `capacitor:sync:before` hook during `npx cap sync` / `npx cap update`. That hook is not an npm `postinstall` script, so npm `allowScripts` does not control it.
 
 When enabled, `@capgo/capacitor-youtube-player` patches Capacitor during `cap sync` / `cap update` and makes intercepted YouTube requests look like a real browser request by adding a valid `Referer` header.
 
@@ -237,9 +241,36 @@ Enable it in your Capacitor config:
 
 What happens when it is enabled:
 - The plugin hooks into Capacitor sync/update and patches the installed `@capacitor/ios` and `@capacitor/android` packages in `node_modules`.
-- Only requests for `youtube.com`, `youtube-nocookie.com`, and `youtu.be` are touched.
+- YouTube-related hosts are touched, including `youtube.com`, `youtube-nocookie.com`, `youtu.be`, `googlevideo.com`, `ytimg.com`, and `gstatic.com`.
 - Requests that already define any `Referer` header keep their original value.
 - `refererHeader` is optional and defaults to `https://www.youtube.com`.
+- If the patch cannot be applied, `npx cap sync` fails with an error message that starts with `[YoutubePlayer]` instead of failing silently at runtime.
+
+Verify after sync (optional):
+
+From an app install, confirm the patch marker is present. Run only the commands for native platforms you actually have installed:
+
+iOS:
+
+```bash
+grep -R CAPGO_YOUTUBE_REFERER_PATCH node_modules/@capacitor/ios/Sources
+grep googlevideo.com node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift
+```
+
+Android:
+
+```bash
+grep -R CAPGO_YOUTUBE_REFERER_PATCH node_modules/@capacitor/android/capacitor/src/main/java
+grep googlevideo.com node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/plugin/util/HttpRequestHandler.java
+```
+
+From a plugin repository checkout, run the patch unit tests:
+
+```bash
+bun run test:patch
+```
+
+With iOS SPM, Capacitor still resolves `node_modules/@capacitor/ios`, so a successful patch in `node_modules` applies to SPM builds as well.
 
 Good defaults:
 - Turn on `patchRefererHeader` if your app loads YouTube content in the main Capacitor WebView.

@@ -27,6 +27,11 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
 
+        guard Self.isProxiedHost(requestURL.host) else {
+            urlSchemeTask.didFailWithError(Self.unsupportedHostError(requestURL))
+            return
+        }
+
         guard let httpsURL = Self.httpsURL(from: requestURL) else {
             urlSchemeTask.didFailWithError(Self.invalidProxyURLError(requestURL))
             return
@@ -101,6 +106,27 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
         return components.url
     }
 
+    static func isProxiedHost(_ host: String?) -> Bool {
+        guard let host = host?.lowercased(), !host.isEmpty else {
+            return false
+        }
+
+        let exactHosts = [
+            "youtube.com",
+            "youtube-nocookie.com",
+            "youtu.be",
+            "googlevideo.com",
+            "ytimg.com",
+            "gstatic.com"
+        ]
+
+        for exactHost in exactHosts where host == exactHost || host.hasSuffix(".\(exactHost)") {
+            return true
+        }
+
+        return false
+    }
+
     static func isValidReferer(_ referer: String?) -> Bool {
         guard
             let referer,
@@ -147,6 +173,14 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
 
     private static func missingURLError() -> NSError {
         NSError(domain: "YoutubePlayer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Missing request URL"])
+    }
+
+    private static func unsupportedHostError(_ url: URL) -> NSError {
+        NSError(
+            domain: "YoutubePlayer",
+            code: 4,
+            userInfo: [NSLocalizedDescriptionKey: "Host is not proxied for YouTube playback: \(url.host ?? "unknown")"]
+        )
     }
 
     private static func invalidProxyURLError(_ url: URL) -> NSError {

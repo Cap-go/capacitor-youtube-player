@@ -325,6 +325,59 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         return YoutubePlayerRefererURLSchemeHandler.defaultReferer
     }
 
+    private func youtubeRequestProxyScript() -> String {
+        let scheme = YoutubePlayerRefererURLSchemeHandler.scheme
+        return """
+        (function() {
+            var proxyScheme = '\(scheme)';
+            function shouldProxyHost(hostname) {
+                if (!hostname) { return false; }
+                var host = hostname.toLowerCase();
+                var roots = ['youtube.com', 'youtube-nocookie.com', 'youtu.be', 'googlevideo.com', 'ytimg.com', 'gstatic.com'];
+                for (var i = 0; i < roots.length; i++) {
+                    var root = roots[i];
+                    if (host === root || host.endsWith('.' + root)) { return true; }
+                }
+                return false;
+            }
+            function toProxyUrl(url) {
+                try {
+                    var absolute = new URL(url, document.baseURI);
+                    if (absolute.protocol !== 'https:' && absolute.protocol !== 'http:') { return url; }
+                    if (!shouldProxyHost(absolute.hostname)) { return url; }
+                    var href = absolute.href;
+                    if (absolute.protocol === 'https:') {
+                        href = proxyScheme + ':' + href.slice('https:'.length);
+                    } else if (absolute.protocol === 'http:') {
+                        href = proxyScheme + ':' + href.slice('http:'.length);
+                    }
+                    return href;
+                } catch (error) {
+                    return url;
+                }
+            }
+            var iframeProto = HTMLIFrameElement.prototype;
+            var srcDescriptor = Object.getOwnPropertyDescriptor(iframeProto, 'src');
+            if (srcDescriptor && srcDescriptor.set) {
+                Object.defineProperty(iframeProto, 'src', {
+                    configurable: true,
+                    enumerable: true,
+                    get: srcDescriptor.get,
+                    set: function(value) { srcDescriptor.set.call(this, toProxyUrl(value)); }
+                });
+            }
+            var originalSetAttribute = Element.prototype.setAttribute;
+            Element.prototype.setAttribute = function(name, value) {
+                if (this.tagName === 'IFRAME' && name && name.toLowerCase() === 'src' && typeof value === 'string') {
+                    originalSetAttribute.call(this, name, toProxyUrl(value));
+                    return;
+                }
+                originalSetAttribute.call(this, name, value);
+            };
+        })();
+        """
+    }
+
     private func buildPlayerHTML(videoId: String, playerId: String, playerVarsJSON: String, origin: String) -> String {
         let escapedVideoId = escapeJavaScript(videoId)
         let escapedPlayerId = escapeJavaScript(playerId)
@@ -354,6 +407,7 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         </head>
         <body>
             <div id="player"></div>
+            <script>\(youtubeRequestProxyScript())</script>
             <script src="/iframe_api"></script>
             <script>
                 var player;
@@ -558,7 +612,7 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             let playerVarsJSON = (try? JSONSerialization.data(withJSONObject: playerVars))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
 
-            let origin = playerVars["origin"] as? String ?? "capacitor://localhost"
+            let origin = playerVars["origin"] as? String ?? webViewOrigin()
             let referer = youtubeRefererValue()
             let playerHTML = buildPlayerHTML(
                 videoId: videoId,
