@@ -3,7 +3,8 @@ import WebKit
 
 final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "capgo-youtube"
-    static let defaultReferer = "https://www.youtube.com"
+    // YouTube rejects a youtube.com Referer (error 152-4) and a missing Referer (error 153): use a non-YouTube origin.
+    static let defaultReferer = "https://localhost"
 
     private let referer: String
     private let playerHTML: String

@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   DEFAULT_REFERER,
   PATCH_MARKER,
+  migrateDefaultReferer,
   isRefererPatchContentCurrent,
   replaceOnce,
 } from './shared.mjs';
@@ -97,7 +98,7 @@ function patchAndroidHttpRequestHandler(content) {
   }
 
   if (content.includes(PATCH_MARKER)) {
-    return upgradeAndroidHttpRequestHandlerHostList(content);
+    return upgradeAndroidHttpRequestHandlerHostList(migrateDefaultReferer(content));
   }
 
   if (!content.includes('import com.getcapacitor.PluginConfig;')) {

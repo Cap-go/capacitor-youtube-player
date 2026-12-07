@@ -1,8 +1,17 @@
 import path from 'node:path';
 
 import {
+  BROKEN_IOS_REQUEST_URL_CALL,
+  BROKEN_IOS_URL_REQUEST_HELPER,
   DEFAULT_REFERER,
+  FIXED_IOS_REQUEST_URL_CALL,
+  FIXED_IOS_URL_REQUEST_HELPER,
+  PATCH_HOST_REVISION,
   PATCH_MARKER,
+  PatchAnchorError,
+  fileExists,
+  migrateDefaultReferer,
+  readText,
   isRefererPatchContentCurrent,
   replaceOnce,
 } from './shared.mjs';
@@ -32,6 +41,33 @@ export const IOS_BRIDGE_VIEW_CONTROLLER = path.join(
   'Capacitor',
   'CAPBridgeViewController.swift',
 );
+
+export const IOS_URL_REQUEST = path.join(
+  'node_modules',
+  '@capacitor',
+  'ios',
+  'Sources',
+  'Capacitor',
+  'Plugins',
+  'CapacitorUrlRequest.swift',
+);
+
+/**
+ * The HttpRequestHandler patch reads the URL through `request.request.url`, where `request` is a
+ * `CapacitorUrlRequest` that wraps a `URLRequest`. Refuse to patch Capacitor builds that changed this shape.
+ * @param {string} rootDir
+ */
+export function assertIosPatchPreconditions(rootDir) {
+  const file = path.join(rootDir, IOS_URL_REQUEST);
+  if (!fileExists(file)) {
+    throw new PatchAnchorError(`Unable to find ${IOS_URL_REQUEST} in ${rootDir}`);
+  }
+  if (!/public var request:\s*URLRequest\b/.test(readText(file))) {
+    throw new PatchAnchorError(
+      `Unable to apply patch: CapacitorUrlRequest no longer exposes \`request: URLRequest\` (${IOS_URL_REQUEST})`,
+    );
+  }
+}
 
 export const IOS_PATCH_TARGETS = [
   [IOS_HTTP_REQUEST_HANDLER, patchIosHttpRequestHandler],
@@ -77,11 +113,32 @@ const CURRENT_IOS_IS_YOUTUBE_HOST = `private func isYoutubeHost(_ url: URL?) -> 
 }`;
 
 function upgradeIosHttpRequestHandlerHostList(content) {
-  if (content.includes(CURRENT_IOS_IS_YOUTUBE_HOST)) {
+  if (content.includes(CURRENT_IOS_IS_YOUTUBE_HOST) || content.includes(PATCH_HOST_REVISION)) {
     return content;
   }
 
   return replaceOnce(content, LEGACY_IOS_IS_YOUTUBE_HOST, CURRENT_IOS_IS_YOUTUBE_HOST, 'iOS HttpRequestHandler host list upgrade');
+}
+
+function repairIosRequestHelpers(content) {
+  content = migrateDefaultReferer(content);
+  if (content.includes(BROKEN_IOS_REQUEST_URL_CALL)) {
+    content = replaceOnce(
+      content,
+      BROKEN_IOS_REQUEST_URL_CALL,
+      FIXED_IOS_REQUEST_URL_CALL,
+      'iOS HttpRequestHandler request URL repair',
+    );
+  }
+  if (content.includes(BROKEN_IOS_URL_REQUEST_HELPER)) {
+    content = replaceOnce(
+      content,
+      BROKEN_IOS_URL_REQUEST_HELPER,
+      FIXED_IOS_URL_REQUEST_HELPER,
+      'iOS HttpRequestHandler URLRequest helper visibility repair',
+    );
+  }
+  return content;
 }
 
 function patchIosHttpRequestHandler(content) {
@@ -90,7 +147,7 @@ function patchIosHttpRequestHandler(content) {
   }
 
   if (content.includes(PATCH_MARKER)) {
-    return upgradeIosHttpRequestHandlerHostList(content);
+    return upgradeIosHttpRequestHandlerHostList(repairIosRequestHelpers(content));
   }
 
   const helperAnchor = `private func lowerCaseHeaderDictionary(_ headers: [AnyHashable: Any]) -> [String: Any] {
@@ -146,7 +203,7 @@ private func applyYoutubePlayerDefaultRequestHeaders(_ headers: inout [String: A
     }
 }
 
-private func applyYoutubePlayerDefaultRequestHeaders(_ request: inout URLRequest, _ config: InstanceConfiguration?) {
+${FIXED_IOS_URL_REQUEST_HELPER}
     if
         isYoutubeHost(request.url),
         request.value(forHTTPHeaderField: "Referer") == nil,
@@ -168,7 +225,7 @@ private func applyYoutubePlayerDefaultRequestHeaders(_ request: inout URLRequest
         request.setRequestHeaders(headers)
 `;
 
-  const patchedRequestHeadersBlock = `        applyYoutubePlayerDefaultRequestHeaders(&headers, request.url, config)
+  const patchedRequestHeadersBlock = `        ${FIXED_IOS_REQUEST_URL_CALL}
 
         request.setRequestHeaders(headers)
 `;

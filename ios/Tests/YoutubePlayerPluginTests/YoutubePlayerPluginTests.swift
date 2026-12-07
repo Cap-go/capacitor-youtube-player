@@ -39,6 +39,12 @@ class YoutubePlayerTests: XCTestCase {
         XCTAssertTrue(YoutubePlayerRefererURLSchemeHandler.isValidReferer("https://www.youtube.com"))
     }
 
+    func testDefaultRefererIsNotYoutube() {
+        let host = URL(string: YoutubePlayerRefererURLSchemeHandler.defaultReferer)?.host ?? ""
+        XCTAssertTrue(YoutubePlayerRefererURLSchemeHandler.isValidReferer(YoutubePlayerRefererURLSchemeHandler.defaultReferer))
+        XCTAssertFalse(host.hasSuffix("youtube.com"))
+    }
+
     func testPlayerPageURLUsesProxyScheme() {
         XCTAssertEqual(
             YoutubePlayerRefererURLSchemeHandler.playerPageURL().absoluteString,
