@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { applyCapacitorYoutubeRefererPatch } from './apply-capacitor-youtube-referer-patch.mjs';
@@ -22,6 +22,21 @@ import {
   listUnpatchedRefererTargets,
   withYoutubePlayerPrefix,
 } from './capacitor-youtube-referer-patch/shared.mjs';
+
+const tempRoots = [];
+
+/** Create a temp app root and remove it once the test run ends, even when a test fails. */
+function makeTempRoot(prefix) {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempRoots.push(tempRoot);
+  return tempRoot;
+}
+
+after(() => {
+  for (const tempRoot of tempRoots) {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -71,7 +86,7 @@ function readPatchedFile(tempRoot, relativePath) {
 }
 
 test('skips patching when the workaround is disabled and support is not installed', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-disabled-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-disabled-');
   copyFixture(tempRoot);
 
   const result = applyCapacitorYoutubeRefererPatch(tempRoot, {
@@ -87,7 +102,7 @@ test('skips patching when the workaround is disabled and support is not installe
 });
 
 test('patches the relevant Capacitor native files when enabled', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-enabled-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-enabled-');
   copyFixture(tempRoot);
 
   const result = applyCapacitorYoutubeRefererPatch(tempRoot, {
@@ -130,7 +145,7 @@ test('patches the relevant Capacitor native files when enabled', () => {
 });
 
 test('is idempotent once the patch has been applied', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-idempotent-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-idempotent-');
   copyFixture(tempRoot);
 
   const config = {
@@ -150,7 +165,7 @@ test('is idempotent once the patch has been applied', () => {
 });
 
 test('patches only iOS files when Android is not installed', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-ios-only-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-ios-only-');
   copyFixture(tempRoot, iosFixtureFiles);
 
   const result = applyCapacitorYoutubeRefererPatch(tempRoot, {
@@ -170,7 +185,7 @@ test('patches only iOS files when Android is not installed', () => {
 });
 
 test('Capacitor 9 fixtures match the supported patch major', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-cap9-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-cap9-');
   copyFixture(tempRoot, iosFixtureFiles);
 
   assert.doesNotThrow(() => ensureSupportedCapacitorVersion(tempRoot, IOS_PACKAGE_JSON));
@@ -185,7 +200,7 @@ test('recognizes YouTube streaming and asset hosts', () => {
 });
 
 test('leaves no unpatched Capacitor files on Capacitor 9 fixtures when enabled', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-verify-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-verify-');
   copyFixture(tempRoot);
 
   applyCapacitorYoutubeRefererPatch(tempRoot, {
@@ -204,7 +219,7 @@ test('leaves no unpatched Capacitor files on Capacitor 9 fixtures when enabled',
 });
 
 test('detects missing patch markers before cap sync applies them', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-missing-markers-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-missing-markers-');
   copyFixture(tempRoot);
 
   const unpatched = listUnpatchedRefererTargets(tempRoot, [
@@ -215,7 +230,7 @@ test('detects missing patch markers before cap sync applies them', () => {
 });
 
 test('upgrades a legacy patch to include streaming and asset hosts', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-upgrade-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-upgrade-');
   copyFixture(tempRoot);
 
   const config = {
@@ -245,7 +260,7 @@ ${streamingHosts}`, '');
 });
 
 test('patches include googlevideo host matching after apply', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-hosts-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-hosts-');
   copyFixture(tempRoot);
 
   applyCapacitorYoutubeRefererPatch(tempRoot, {
@@ -264,7 +279,7 @@ test('patches include googlevideo host matching after apply', () => {
 });
 
 test('patches only Android files when iOS is not installed', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-android-only-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-android-only-');
   copyFixture(tempRoot, androidFixtureFiles);
 
   const result = applyCapacitorYoutubeRefererPatch(tempRoot, {
@@ -283,7 +298,7 @@ test('patches only Android files when iOS is not installed', () => {
 });
 
 test('prefixes patch failures with [YoutubePlayer] exactly once', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-errors-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-errors-');
 
   assert.throws(
     () => applyCapacitorYoutubeRefererPatch(tempRoot, { plugins: { YoutubePlayer: { patchRefererHeader: true } } }),
@@ -301,7 +316,7 @@ const iosUrlRequestPath = 'node_modules/@capacitor/ios/Sources/Capacitor/Plugins
 const enabledConfig = { plugins: { YoutubePlayer: { patchRefererHeader: true } } };
 
 test('iOS patch reads the URL through members that exist on the real CapacitorUrlRequest', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-cap9-url-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-cap9-url-');
   copyFixture(tempRoot, iosFixtureFiles);
   applyCapacitorYoutubeRefererPatch(tempRoot, enabledConfig);
 
@@ -317,7 +332,7 @@ test('iOS patch reads the URL through members that exist on the real CapacitorUr
 });
 
 test('shares the URLRequest helper across Capacitor files instead of keeping it file-private', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-visibility-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-visibility-');
   copyFixture(tempRoot, iosFixtureFiles);
   applyCapacitorYoutubeRefererPatch(tempRoot, enabledConfig);
 
@@ -332,7 +347,7 @@ test('shares the URLRequest helper across Capacitor files instead of keeping it 
 });
 
 test('repairs the file-private URLRequest helper written by earlier plugin releases', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-visibility-repair-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-visibility-repair-');
   copyFixture(tempRoot, iosFixtureFiles);
   applyCapacitorYoutubeRefererPatch(tempRoot, enabledConfig);
 
@@ -348,7 +363,7 @@ test('repairs the file-private URLRequest helper written by earlier plugin relea
 });
 
 test('repairs the request.url call written by earlier plugin releases', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-repair-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-repair-');
   copyFixture(tempRoot);
   applyCapacitorYoutubeRefererPatch(tempRoot, enabledConfig);
 
@@ -371,7 +386,7 @@ test('repairs the request.url call written by earlier plugin releases', () => {
 });
 
 test('repairs a legacy patch that has both the old host list and the request.url call', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-repair-legacy-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-repair-legacy-');
   copyFixture(tempRoot, iosFixtureFiles);
   applyCapacitorYoutubeRefererPatch(tempRoot, enabledConfig);
 
@@ -391,7 +406,7 @@ test('repairs a legacy patch that has both the old host list and the request.url
 });
 
 test('skips iOS without touching files when CapacitorUrlRequest has a different shape', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-skip-shape-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-skip-shape-');
   copyFixture(tempRoot);
   const urlRequestFile = path.join(tempRoot, iosUrlRequestPath);
   fs.writeFileSync(
@@ -410,7 +425,7 @@ test('skips iOS without touching files when CapacitorUrlRequest has a different 
 });
 
 test('skips iOS atomically when one of the Capacitor anchors is not recognized', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-skip-anchor-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-skip-anchor-');
   copyFixture(tempRoot, iosFixtureFiles);
   const bridgeFile = path.join(
     tempRoot,
@@ -432,7 +447,7 @@ test('skips iOS atomically when one of the Capacitor anchors is not recognized',
 });
 
 test('sync hook prints a [YoutubePlayer] skip message and exits cleanly for unrecognized iOS code', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-skip-cli-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-skip-cli-');
   copyFixture(tempRoot, iosFixtureFiles);
   const urlRequestFile = path.join(tempRoot, iosUrlRequestPath);
   fs.writeFileSync(
@@ -454,7 +469,7 @@ test('sync hook prints a [YoutubePlayer] skip message and exits cleanly for unre
 });
 
 test('rejects unsupported Capacitor majors with a [YoutubePlayer] message', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-cap8-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-cap8-');
   copyFixture(tempRoot, iosFixtureFiles);
   const packageFile = path.join(tempRoot, IOS_PACKAGE_JSON);
   fs.writeFileSync(packageFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(packageFile, 'utf8')), version: '8.6.3' }));
@@ -470,7 +485,7 @@ test('default Referer is a non-YouTube origin that YouTube accepts', () => {
   assert.equal(new URL(DEFAULT_REFERER).protocol, 'https:');
   assert.ok(!new URL(DEFAULT_REFERER).hostname.endsWith('youtube.com'));
 
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-default-referer-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-default-referer-');
   copyFixture(tempRoot);
   applyCapacitorYoutubeRefererPatch(tempRoot, enabledConfig);
   const androidHandlerPath =
@@ -480,7 +495,7 @@ test('default Referer is a non-YouTube origin that YouTube accepts', () => {
 });
 
 test('migrates patches that default the Referer to youtube.com (error 152-4)', () => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'youtube-player-patch-default-referer-migrate-'));
+  const tempRoot = makeTempRoot('youtube-player-patch-default-referer-migrate-');
   copyFixture(tempRoot);
   applyCapacitorYoutubeRefererPatch(tempRoot, enabledConfig);
   const androidHandlerPath =

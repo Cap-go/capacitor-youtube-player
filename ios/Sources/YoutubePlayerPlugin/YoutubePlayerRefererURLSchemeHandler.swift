@@ -9,6 +9,7 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
     private let referer: String
     private let playerHTML: String
     private var activeTasks: [ObjectIdentifier: URLSessionDataTask] = [:]
+    private var pendingTasks = Set<ObjectIdentifier>()
     private let lock = NSLock()
 
     init(referer: String, playerHTML: String) {
@@ -43,6 +44,31 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
             request.setValue(referer, forHTTPHeaderField: "Referer")
         }
 
+        let taskID = ObjectIdentifier(urlSchemeTask)
+        lock.lock()
+        pendingTasks.insert(taskID)
+        lock.unlock()
+
+        // Cookies supplied through the `cookies` option live in the WKWebView cookie store, not in HTTPCookieStorage.shared.
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+            guard let self else { return }
+
+            var proxiedRequest = request
+            if proxiedRequest.value(forHTTPHeaderField: "Cookie") == nil {
+                let matching = Self.cookies(cookies, matching: httpsURL)
+                if !matching.isEmpty {
+                    for (field, value) in HTTPCookie.requestHeaderFields(with: matching) {
+                        proxiedRequest.setValue(value, forHTTPHeaderField: field)
+                    }
+                    proxiedRequest.httpShouldHandleCookies = false
+                }
+            }
+
+            self.startProxyTask(proxiedRequest, for: urlSchemeTask)
+        }
+    }
+
+    private func startProxyTask(_ request: URLRequest, for urlSchemeTask: WKURLSchemeTask) {
         let task = URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -71,7 +97,12 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
             }
         }
 
+        // Register the task and consume the pending marker together so a concurrent stop cannot miss it.
         lock.lock()
+        guard pendingTasks.remove(ObjectIdentifier(urlSchemeTask)) != nil else {
+            lock.unlock()
+            return
+        }
         activeTasks[ObjectIdentifier(urlSchemeTask)] = task
         lock.unlock()
         task.resume()
@@ -79,9 +110,28 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
         lock.lock()
+        pendingTasks.remove(ObjectIdentifier(urlSchemeTask))
         let task = activeTasks.removeValue(forKey: ObjectIdentifier(urlSchemeTask))
         lock.unlock()
         task?.cancel()
+    }
+
+    static func cookies(_ cookies: [HTTPCookie], matching url: URL) -> [HTTPCookie] {
+        guard let host = url.host?.lowercased() else {
+            return []
+        }
+        let path = url.path.isEmpty ? "/" : url.path
+
+        return cookies.filter { cookie in
+            let domain = cookie.domain.lowercased().drop(while: { $0 == "." })
+            guard host == domain || host.hasSuffix(".\(domain)") else {
+                return false
+            }
+            if cookie.isSecure && url.scheme != "https" {
+                return false
+            }
+            return path.hasPrefix(cookie.path)
+        }
     }
 
     static func playerPageURL() -> URL {

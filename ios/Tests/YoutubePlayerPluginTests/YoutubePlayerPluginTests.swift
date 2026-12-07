@@ -45,6 +45,31 @@ class YoutubePlayerTests: XCTestCase {
         XCTAssertFalse(host.hasSuffix("youtube.com"))
     }
 
+    func testCookieMatchingUsesDomainPathAndSecureFlag() {
+        func cookie(_ name: String, domain: String, path: String = "/", secure: Bool = false) -> HTTPCookie {
+            var properties: [HTTPCookiePropertyKey: Any] = [
+                .name: name,
+                .value: "1",
+                .domain: domain,
+                .path: path
+            ]
+            if secure {
+                properties[.secure] = "TRUE"
+            }
+            return HTTPCookie(properties: properties)!
+        }
+
+        let cookies = [
+            cookie("a", domain: ".youtube.com"),
+            cookie("b", domain: "www.youtube.com", path: "/embed"),
+            cookie("c", domain: "example.com"),
+            cookie("d", domain: ".youtube.com", path: "/watch")
+        ]
+        let url = URL(string: "https://www.youtube.com/embed/abc")!
+        let names = YoutubePlayerRefererURLSchemeHandler.cookies(cookies, matching: url).map { $0.name }
+        XCTAssertEqual(names.sorted(), ["a", "b"])
+    }
+
     func testPlayerPageURLUsesProxyScheme() {
         XCTAssertEqual(
             YoutubePlayerRefererURLSchemeHandler.playerPageURL().absoluteString,

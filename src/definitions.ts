@@ -13,6 +13,28 @@ import type {
 } from './web/models/models';
 
 /**
+ * Options read from `plugins.YoutubePlayer` in `capacitor.config.*`.
+ * The defaults below are kept stable within a Capacitor major; a future major may change them deliberately.
+ */
+export interface YoutubePlayerPluginConfig {
+  /**
+   * Patch Capacitor's main WebView during `npx cap sync` so YouTube requests carry a valid `Referer`.
+   * The native player proxy does not depend on this flag.
+   *
+   * @default false
+   */
+  patchRefererHeader?: boolean;
+  /**
+   * `Referer` sent with YouTube requests (native player proxy and the optional Capacitor patch).
+   * It must be an http(s) origin that is not `youtube.com`: YouTube answers a youtube.com Referer with
+   * `Error code: 152 - 4` and a missing Referer with error 153. A future major may default to the app's own origin.
+   *
+   * @default 'https://localhost'
+   */
+  refererHeader?: string;
+}
+
+/**
  * Viewport-relative frame for native inline players (CSS pixels).
  * The native view is positioned above the WebView and should be kept in sync on scroll/resize.
  */
