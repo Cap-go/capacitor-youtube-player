@@ -123,14 +123,26 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
         let path = url.path.isEmpty ? "/" : url.path
 
         return cookies.filter { cookie in
-            let domain = cookie.domain.lowercased().drop(while: { $0 == "." })
-            guard host == domain || host.hasSuffix(".\(domain)") else {
+            let rawDomain = cookie.domain.lowercased()
+            let domain = String(rawDomain.drop(while: { $0 == "." }))
+            // A leading dot means the cookie applies to subdomains; otherwise it is host-only.
+            let domainMatches = rawDomain.hasPrefix(".")
+                ? (host == domain || host.hasSuffix(".\(domain)"))
+                : host == domain
+            guard domainMatches else {
                 return false
             }
             if cookie.isSecure && url.scheme != "https" {
                 return false
             }
-            return path.hasPrefix(cookie.path)
+            let cookiePath = cookie.path.isEmpty ? "/" : cookie.path
+            if path == cookiePath {
+                return true
+            }
+            guard path.hasPrefix(cookiePath) else {
+                return false
+            }
+            return cookiePath.hasSuffix("/") || path[path.index(path.startIndex, offsetBy: cookiePath.count)] == "/"
         }
     }
 

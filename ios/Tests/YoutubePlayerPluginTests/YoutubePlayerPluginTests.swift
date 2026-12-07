@@ -63,11 +63,17 @@ class YoutubePlayerTests: XCTestCase {
             cookie("a", domain: ".youtube.com"),
             cookie("b", domain: "www.youtube.com", path: "/embed"),
             cookie("c", domain: "example.com"),
-            cookie("d", domain: ".youtube.com", path: "/watch")
+            cookie("d", domain: ".youtube.com", path: "/watch"),
+            cookie("e", domain: "youtube.com"),
+            cookie("f", domain: ".youtube.com", path: "/embed/ab"),
+            cookie("g", domain: ".youtube.com", path: "/embed/")
         ]
         let url = URL(string: "https://www.youtube.com/embed/abc")!
         let names = YoutubePlayerRefererURLSchemeHandler.cookies(cookies, matching: url).map { $0.name }
-        XCTAssertEqual(names.sorted(), ["a", "b"])
+        XCTAssertEqual(names.sorted(), ["a", "b", "g"])
+
+        let ytCookies = YoutubePlayerRefererURLSchemeHandler.cookies(cookies, matching: URL(string: "https://youtube.com/embedder")!)
+        XCTAssertEqual(ytCookies.map { $0.name }.sorted(), ["a", "e"])
     }
 
     func testPlayerPageURLUsesProxyScheme() {
