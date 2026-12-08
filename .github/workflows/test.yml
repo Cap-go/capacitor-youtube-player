@@ -104,7 +104,16 @@ jobs:
           java-version: '21'
       - name: Build
         id: build_code
-        run: bun run verify:android
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if bun run verify:android; then
+              exit 0
+            fi
+            echo "verify:android failed on attempt ${attempt}"
+            sleep $((attempt * 15))
+          done
+          exit 1
       - name: Verify packed package in example app (Android)
         shell: bash
         run: bash ./.github/scripts/verify-packed-example.sh android

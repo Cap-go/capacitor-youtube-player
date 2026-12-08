@@ -6,6 +6,7 @@ ARTIFACT_DIR="${ROOT_DIR}/artifacts/issue-95"
 ANDROID_DIR="${ROOT_DIR}/example-app/android"
 PKG=app.capgo.youtube.player
 TEST_CLASS=app.capgo.youtube.player.Issue95EmulatorFlowsTest
+PROOF_DIR=issue95-proof
 
 mkdir -p "${ARTIFACT_DIR}"
 
@@ -62,13 +63,22 @@ run_instrumentation_test() {
   fi
 }
 
+pull_flow_screenshot() {
+  local shot="$1"
+  local device_path="/sdcard/Android/data/${PKG}/files/${PROOF_DIR}/${shot}"
+  if adb pull "${device_path}" "${ARTIFACT_DIR}/${shot}" >/dev/null 2>&1; then
+    return 0
+  fi
+  adb exec-out screencap -p > "${ARTIFACT_DIR}/${shot}"
+}
+
 capture_after_flow() {
   local tag="$1"
   local shot="$2"
   local full_log="${ARTIFACT_DIR}/logcat-${tag}-full.txt"
   local crash_log="${ARTIFACT_DIR}/logcat-crash-${tag}-buffer.txt"
-  sleep 2
-  adb exec-out screencap -p > "${ARTIFACT_DIR}/${shot}"
+  sleep 1
+  pull_flow_screenshot "${shot}"
   adb logcat -d > "${full_log}"
   adb logcat -d -b crash > "${crash_log}" || true
   assert_no_issue_95_failures "${tag}" "${full_log}" "${crash_log}"

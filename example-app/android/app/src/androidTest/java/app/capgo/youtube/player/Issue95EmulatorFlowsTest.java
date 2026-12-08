@@ -8,6 +8,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.UiDevice;
+import java.io.File;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -17,7 +18,12 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public class Issue95EmulatorFlowsTest {
 
+    public static final String PROOF_DIR = "issue95-proof";
+    public static final String INLINE_SHOT = "issue-95-inline.png";
+    public static final String LEGACY_SHOT = "issue-95-legacy-fullscreen.png";
+
     private static final long PLAYER_READY_TIMEOUT_MS = 120_000L;
+    private static final String LEGACY_INIT_MESSAGE = "Youtube Player View initialized.";
 
     @Test
     public void issue95_inlineInitialize() throws Exception {
@@ -25,6 +31,7 @@ public class Issue95EmulatorFlowsTest {
             waitForInitButton(scenario);
             runJs(scenario, "document.getElementById('initButton').click();");
             waitForStatus(scenario, "ready");
+            saveScreenshot(INLINE_SHOT);
         }
     }
 
@@ -40,6 +47,9 @@ public class Issue95EmulatorFlowsTest {
             assertTrue(
                     "YoutubePlayerActivity did not resume",
                     waitForResumedActivity("YoutubePlayerActivity", PLAYER_READY_TIMEOUT_MS));
+            waitForLogcatSubstring("YoutubePlayerActivity", "Player ready, loading video", PLAYER_READY_TIMEOUT_MS);
+            waitForLogcatContains(LEGACY_INIT_MESSAGE, PLAYER_READY_TIMEOUT_MS);
+            saveScreenshot(LEGACY_SHOT);
         }
     }
 
@@ -71,6 +81,31 @@ public class Issue95EmulatorFlowsTest {
         throw new AssertionError("Timed out waiting for status containing: " + needle);
     }
 
+    private static void waitForLogcatSubstring(String tag, String needle, long timeoutMs) throws Exception {
+        UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            String log = device.executeShellCommand("logcat -d");
+            if (log.contains(tag) && log.contains(needle)) {
+                return;
+            }
+            Thread.sleep(2_000L);
+        }
+        throw new AssertionError("Timed out waiting for logcat containing: " + needle);
+    }
+
+    private static void waitForLogcatContains(String needle, long timeoutMs) throws Exception {
+        UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            if (device.executeShellCommand("logcat -d").contains(needle)) {
+                return;
+            }
+            Thread.sleep(2_000L);
+        }
+        throw new AssertionError("Timed out waiting for logcat containing: " + needle);
+    }
+
     private static boolean waitForResumedActivity(String activitySuffix, long timeoutMs) throws Exception {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         long deadline = System.currentTimeMillis() + timeoutMs;
@@ -88,6 +123,17 @@ public class Issue95EmulatorFlowsTest {
             Thread.sleep(2_000L);
         }
         return false;
+    }
+
+    private static void saveScreenshot(String filename) throws Exception {
+        File dir = InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(PROOF_DIR);
+        if (dir == null) {
+            throw new AssertionError("External proof dir unavailable");
+        }
+        dir.mkdirs();
+        File file = new File(dir, filename);
+        UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        assertTrue("Failed to save screenshot " + filename, device.takeScreenshot(file));
     }
 
     private static String runJs(ActivityScenario<MainActivity> scenario, String script) throws Exception {
