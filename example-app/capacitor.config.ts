@@ -9,6 +9,7 @@ const config: CapacitorConfig = {
   plugins: {
     SplashScreen: {
       launchAutoHide: true,
+      launchShowDuration: 0,
     },
     CapacitorUpdater: {
       appId: 'app.capgo.youtube.player',

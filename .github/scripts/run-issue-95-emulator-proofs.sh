@@ -8,16 +8,24 @@ PKG=app.capgo.youtube.player
 
 mkdir -p "${ARTIFACT_DIR}"
 
-if ! command -v maestro >/dev/null 2>&1; then
-  curl -Ls "https://get.maestro.mobile.dev" | bash
-fi
-export PATH="${HOME}/.maestro/bin:${PATH}"
-
 adb wait-for-device
 adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
 adb shell input keyevent 82 || true
 
 adb install -r "${APK_PATH}"
+
+setup_cdp_forward() {
+  adb shell am force-stop "${PKG}" || true
+  adb forward --remove tcp:9222 >/dev/null 2>&1 || true
+  adb shell am start -n "${PKG}/.MainActivity" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
+  adb forward tcp:9222 localabstract:chrome_devtools_remote
+}
+
+run_web_flow() {
+  local mode="$1"
+  setup_cdp_forward
+  bun "${ROOT_DIR}/.github/scripts/issue-95-webview-automation.mjs" "${mode}"
+}
 
 assert_no_issue_95_failures() {
   local tag="$1"
@@ -79,19 +87,12 @@ wait_for_resumed_activity() {
   return 1
 }
 
-pick_legacy_display_mode() {
-  if adb shell uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; then
-    adb pull /sdcard/uidump.xml "${ARTIFACT_DIR}/uidump-setup.xml" >/dev/null 2>&1 || true
-  fi
-  maestro test "${ROOT_DIR}/.maestro/issue-95-legacy-fullscreen.yaml"
-}
-
 run_inline_flow() {
   local full_log="${ARTIFACT_DIR}/logcat-inline-full.txt"
   local crash_log="${ARTIFACT_DIR}/logcat-crash-inline-buffer.txt"
   adb logcat -c
-  maestro test "${ROOT_DIR}/.maestro/issue-95-inline.yaml"
-  if ! wait_for_text "Status: ready" 120; then
+  run_web_flow inline
+  if ! wait_for_text "Status: ready" 30; then
     echo "FAIL (inline): status never reached ready"
     adb exec-out screencap -p > "${ARTIFACT_DIR}/issue-95-inline.png" || true
     adb logcat -d > "${full_log}" || true
@@ -102,7 +103,7 @@ run_inline_flow() {
   adb logcat -d > "${full_log}"
   adb logcat -d -b crash > "${crash_log}" || true
   assert_no_issue_95_failures "inline" "${full_log}" "${crash_log}"
-  grep -E 'YoutubePlayer|WebViewOriginResolver|capgo|Status: ready|playerReady' "${full_log}" \
+  grep -E 'YoutubePlayer|WebViewOriginResolver|capgo|playerReady|Status' "${full_log}" \
     > "${ARTIFACT_DIR}/logcat-inline-filtered.txt" || true
 }
 
@@ -110,8 +111,7 @@ run_legacy_flow() {
   local full_log="${ARTIFACT_DIR}/logcat-legacy-full.txt"
   local crash_log="${ARTIFACT_DIR}/logcat-crash-legacy-buffer.txt"
   adb logcat -c
-  adb shell am force-stop "${PKG}" || true
-  pick_legacy_display_mode
+  run_web_flow legacy
   if ! wait_for_resumed_activity "YoutubePlayerActivity" 120; then
     echo "FAIL (legacy): YoutubePlayerActivity did not resume"
     adb exec-out screencap -p > "${ARTIFACT_DIR}/issue-95-legacy-fullscreen.png" || true

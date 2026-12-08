@@ -1,8 +1,0 @@
-appId: app.capgo.youtube.player
----
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible: "Initialize Player"
-    timeout: 120000
-- tapOn: "Initialize Player"
