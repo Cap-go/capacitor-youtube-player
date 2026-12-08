@@ -446,6 +446,9 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                         vars.origin = '\(escapedOrigin)';
                     }
                     player = new YT.Player('player', {
+                        // The proxied embed document has the proxy scheme origin. The widget only accepts
+                        // messages whose origin equals `host`, so both must use the proxy scheme.
+                        host: '\(scheme)://www.youtube.com',
                         videoId: '\(escapedVideoId)',
                         playerVars: vars,
                         events: {

@@ -244,9 +244,9 @@ What happens when it is enabled:
 - YouTube-related hosts are touched, including `youtube.com`, `youtube-nocookie.com`, `youtu.be`, `googlevideo.com`, `ytimg.com`, and `gstatic.com`.
 - Requests that already define any `Referer` header keep their original value.
 - `refererHeader` is optional and defaults to `https://localhost`.
-- If the installed `@capacitor/ios` or `@capacitor/android` native code is not the shape the patch expects, that platform is skipped with a `[YoutubePlayer] Skipped the Capacitor <platform> Referer patch` message and its files are left unchanged, so the build never gets broken Swift or Java. A skipped platform does not fail `npx cap sync`; the message is the only signal, and other platforms are still patched.
+- If the installed `@capacitor/ios` or `@capacitor/android` native code is not the shape the patch expects, that platform is skipped with a `[YoutubePlayer] Skipped the Capacitor <platform> Referer patch` message and its files are left unchanged: the patch never writes partial Swift or Java. Existing content is kept as it is, including a broken patch from an earlier plugin release (such as the `request.url` call), so a skipped platform can still fail to build. Reinstall the Capacitor package (`rm -rf node_modules/@capacitor/ios && npm install`) and sync again to get a clean file the patch recognizes. A skipped platform does not fail `npx cap sync`; the message is the only signal, and other platforms are still patched.
 - `npx cap sync` fails with an error message that starts with `[YoutubePlayer]` when the Capacitor version is unsupported, no Capacitor native package is installed, or a platform that was patched still lacks the patch afterwards.
-- Apps that synced with plugin 9.0.0 on Capacitor 9 and hit `Value of type 'CapacitorUrlRequest' has no member 'url'` only need to update the plugin and run `npx cap sync ios` again: the patch repairs the generated call in place.
+- Apps that synced with plugin 9.0.0 on Capacitor 9 and hit `Value of type 'CapacitorUrlRequest' has no member 'url'` update the plugin and run `npx cap sync ios` again: the patch repairs the generated call in place. If sync instead reports that iOS was skipped, reinstall `@capacitor/ios` as described above and sync again.
 
 Verify after sync (optional):
 
