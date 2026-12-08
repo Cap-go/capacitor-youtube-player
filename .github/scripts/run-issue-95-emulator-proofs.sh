@@ -4,7 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ARTIFACT_DIR="${ROOT_DIR}/artifacts/issue-95"
 APK_PATH="${ROOT_DIR}/example-app/android/app/build/outputs/apk/debug/app-debug.apk"
+ANDROID_DIR="${ROOT_DIR}/example-app/android"
 PKG=app.capgo.youtube.player
+TEST_CLASS=app.capgo.youtube.player.Issue95EmulatorFlowsTest
 
 mkdir -p "${ARTIFACT_DIR}"
 
@@ -13,29 +15,6 @@ adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
 adb shell input keyevent 82 || true
 
 adb install -r "${APK_PATH}"
-
-setup_cdp_forward() {
-  adb shell am force-stop "${PKG}" || true
-  adb forward --remove tcp:9222 >/dev/null 2>&1 || true
-  adb shell am start -n "${PKG}/.MainActivity" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
-  local attempt=0
-  while (( attempt < 60 )); do
-    adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
-    if curl -sf "http://127.0.0.1:9222/json/version" >/dev/null; then
-      return 0
-    fi
-    attempt=$((attempt + 1))
-    sleep 2
-  done
-  echo "FAIL: Chrome DevTools endpoint never became available"
-  return 1
-}
-
-run_web_flow() {
-  local mode="$1"
-  setup_cdp_forward
-  bun "${ROOT_DIR}/.github/scripts/issue-95-webview-automation.mjs" "${mode}"
-}
 
 assert_no_issue_95_failures() {
   local tag="$1"
@@ -68,70 +47,37 @@ assert_no_issue_95_failures() {
   return 0
 }
 
-wait_for_text() {
-  local text="$1"
-  local timeout="$2"
-  local deadline=$((SECONDS + timeout))
-  while (( SECONDS < deadline )); do
-    if adb shell uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; then
-      adb pull /sdcard/uidump.xml "${ARTIFACT_DIR}/uidump.tmp" >/dev/null 2>&1 || true
-      if grep -Fq "${text}" "${ARTIFACT_DIR}/uidump.tmp" 2>/dev/null; then
-        return 0
-      fi
-    fi
-    sleep 2
-  done
-  return 1
-}
-
-wait_for_resumed_activity() {
-  local needle="$1"
-  local timeout="$2"
-  local deadline=$((SECONDS + timeout))
-  while (( SECONDS < deadline )); do
-    if adb shell dumpsys activity activities 2>/dev/null | grep -F "mResumedActivity" | grep -Fq "${needle}"; then
-      return 0
-    fi
-    sleep 2
-  done
-  return 1
-}
-
-run_inline_flow() {
-  local full_log="${ARTIFACT_DIR}/logcat-inline-full.txt"
-  local crash_log="${ARTIFACT_DIR}/logcat-crash-inline-buffer.txt"
+run_instrumentation_test() {
+  local method="$1"
   adb logcat -c
-  run_web_flow inline
-  sleep 3
-  adb exec-out screencap -p > "${ARTIFACT_DIR}/issue-95-inline.png"
+  adb shell am force-stop "${PKG}" || true
+  (
+    cd "${ANDROID_DIR}"
+    ./gradlew connectedDebugAndroidTest \
+      -Pandroid.testInstrumentationRunnerArguments.class="${TEST_CLASS}#${method}"
+  )
+}
+
+capture_after_flow() {
+  local tag="$1"
+  local shot="$2"
+  local full_log="${ARTIFACT_DIR}/logcat-${tag}-full.txt"
+  local crash_log="${ARTIFACT_DIR}/logcat-crash-${tag}-buffer.txt"
+  sleep 2
+  adb exec-out screencap -p > "${ARTIFACT_DIR}/${shot}"
   adb logcat -d > "${full_log}"
   adb logcat -d -b crash > "${crash_log}" || true
-  assert_no_issue_95_failures "inline" "${full_log}" "${crash_log}"
-  grep -E 'YoutubePlayer|WebViewOriginResolver|capgo|playerReady|Status' "${full_log}" \
-    > "${ARTIFACT_DIR}/logcat-inline-filtered.txt" || true
+  assert_no_issue_95_failures "${tag}" "${full_log}" "${crash_log}"
 }
 
-run_legacy_flow() {
-  local full_log="${ARTIFACT_DIR}/logcat-legacy-full.txt"
-  local crash_log="${ARTIFACT_DIR}/logcat-crash-legacy-buffer.txt"
-  adb logcat -c
-  run_web_flow legacy
-  if ! wait_for_resumed_activity "YoutubePlayerActivity" 120; then
-    echo "FAIL (legacy): YoutubePlayerActivity did not resume"
-    adb exec-out screencap -p > "${ARTIFACT_DIR}/issue-95-legacy-fullscreen.png" || true
-    adb logcat -d > "${full_log}" || true
-    return 1
-  fi
-  sleep 3
-  adb exec-out screencap -p > "${ARTIFACT_DIR}/issue-95-legacy-fullscreen.png"
-  adb logcat -d > "${full_log}"
-  adb logcat -d -b crash > "${crash_log}" || true
-  assert_no_issue_95_failures "legacy" "${full_log}" "${crash_log}"
-  grep -E 'YoutubePlayerActivity|enableAutomaticInitialization|AndroidRuntime|FATAL|capgo' "${full_log}" \
-    > "${ARTIFACT_DIR}/logcat-legacy-filtered.txt" || true
-}
+run_instrumentation_test issue95_inlineInitialize
+capture_after_flow inline issue-95-inline.png
+grep -E 'YoutubePlayer|WebViewOriginResolver|capgo|playerReady|Status' "${ARTIFACT_DIR}/logcat-inline.txt" \
+  > "${ARTIFACT_DIR}/logcat-inline-filtered.txt" || true
 
-run_inline_flow
-run_legacy_flow
+run_instrumentation_test issue95_legacyFullscreenInitialize
+capture_after_flow legacy issue-95-legacy-fullscreen.png
+grep -E 'YoutubePlayerActivity|enableAutomaticInitialization|AndroidRuntime|FATAL|capgo' "${ARTIFACT_DIR}/logcat-legacy.txt" \
+  > "${ARTIFACT_DIR}/logcat-legacy-filtered.txt" || true
 
 echo "Issue #95 emulator proofs passed (inline + legacy fullscreen)."
