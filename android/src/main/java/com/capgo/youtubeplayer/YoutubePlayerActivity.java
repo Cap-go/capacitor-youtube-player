@@ -82,6 +82,14 @@ public class YoutubePlayerActivity extends AppCompatActivity {
         return playerId != null && playerId.equals(getCurrentPlayerId());
     }
 
+    /**
+     * android-youtube-player 12.x defaults enableAutomaticInitialization to true on a new view. Manual
+     * initialize() must disable it first.
+     */
+    static void configureLegacyPlayerView(@NonNull YouTubePlayerView youTubePlayerView) {
+        youTubePlayerView.setEnableAutomaticInitialization(false);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -99,6 +107,7 @@ public class YoutubePlayerActivity extends AppCompatActivity {
         }
 
         youTubePlayerView = new YouTubePlayerView(this);
+        configureLegacyPlayerView(youTubePlayerView);
         setContentView(youTubePlayerView);
         getLifecycle().addObserver(youTubePlayerView);
 

@@ -722,11 +722,7 @@ public class YoutubePlayer extends Plugin {
     }
 
     private String webViewOrigin() {
-        String url = getBridge().getWebView().getUrl();
-        if (url == null || url.isEmpty()) {
-            return "https://localhost";
-        }
-        return url;
+        return WebViewOriginResolver.readOrigin(getBridge().getWebView(), getBridge().getActivity());
     }
 
     private void setCookies(String cookieString) {
