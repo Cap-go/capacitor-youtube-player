@@ -3,7 +3,6 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ARTIFACT_DIR="${ROOT_DIR}/artifacts/issue-95"
-APK_PATH="${ROOT_DIR}/example-app/android/app/build/outputs/apk/debug/app-debug.apk"
 ANDROID_DIR="${ROOT_DIR}/example-app/android"
 PKG=app.capgo.youtube.player
 TEST_CLASS=app.capgo.youtube.player.Issue95EmulatorFlowsTest
@@ -14,7 +13,8 @@ adb wait-for-device
 adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
 adb shell input keyevent 82 || true
 
-adb install -r "${APK_PATH}"
+adb uninstall "${PKG}" >/dev/null 2>&1 || true
+adb uninstall "${PKG}.test" >/dev/null 2>&1 || true
 
 assert_no_issue_95_failures() {
   local tag="$1"
@@ -53,7 +53,7 @@ run_instrumentation_test() {
   adb shell am force-stop "${PKG}" || true
   (
     cd "${ANDROID_DIR}"
-    ./gradlew connectedDebugAndroidTest \
+    ./gradlew :app:connectedDebugAndroidTest \
       -Pandroid.testInstrumentationRunnerArguments.class="${TEST_CLASS}#${method}"
   )
 }
