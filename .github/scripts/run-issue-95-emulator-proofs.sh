@@ -51,11 +51,15 @@ run_instrumentation_test() {
   local method="$1"
   adb logcat -c
   adb shell am force-stop "${PKG}" || true
-  (
+  if ! (
     cd "${ANDROID_DIR}"
     ./gradlew :app:connectedDebugAndroidTest \
       -Pandroid.testInstrumentationRunnerArguments.class="${TEST_CLASS}#${method}"
-  )
+  ); then
+    adb exec-out screencap -p > "${ARTIFACT_DIR}/failure-${method}.png" || true
+    adb logcat -d > "${ARTIFACT_DIR}/logcat-failure-${method}.txt" || true
+    return 1
+  fi
 }
 
 capture_after_flow() {

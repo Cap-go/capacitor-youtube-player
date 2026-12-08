@@ -30,7 +30,6 @@ public class Issue95EmulatorFlowsTest {
 
     @Test
     public void issue95_legacyFullscreenInitialize() throws Exception {
-        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             waitForInitButton(scenario);
             runJs(
@@ -76,8 +75,12 @@ public class Issue95EmulatorFlowsTest {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
-            String dump = device.executeShellCommand("dumpsys activity activities");
-            for (String line : dump.split("\n")) {
+            String top = device.executeShellCommand("dumpsys activity top");
+            if (top.contains(activitySuffix)) {
+                return true;
+            }
+            String activities = device.executeShellCommand("dumpsys activity activities");
+            for (String line : activities.split("\n")) {
                 if (line.contains("mResumedActivity") && line.contains(activitySuffix)) {
                     return true;
                 }
