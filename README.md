@@ -195,7 +195,7 @@ await YoutubePlayer.initialize({
 
 The native fullscreen player uses its own `WKWebView`. On recent iOS versions, that WebView must send a valid HTTP `Referer` header when loading YouTube embed resources.
 
-The plugin now proxies YouTube requests from its internal player WebView and injects a valid `Referer` automatically. Configure the header with:
+The plugin loads its internal player page with a real https base URL (`https://localhost` by default) and the plain `https://www.youtube.com` embed iframe, so the iframe sends that origin as its `Referer` and the IFrame API handshake uses the same origin. Configure the origin with:
 
 ```json
 {
@@ -207,9 +207,9 @@ The plugin now proxies YouTube requests from its internal player WebView and inj
 }
 ```
 
-`refererHeader` defaults to `https://localhost` when omitted. Use your own public https origin if you prefer. Do not use a `youtube.com` Referer: YouTube answers it with `Error code: 152 - 4` (a missing Referer gives error 153). This is separate from `patchRefererHeader`, which only patches Capacitor's main WebView during `cap sync`.
+`refererHeader` defaults to `https://localhost` when omitted. Use your own public https origin if you prefer. For the native iOS player only the origin (scheme, host and port) of the value is used. Do not use a `youtube.com` Referer: YouTube answers it with `Error code: 152 - 4` (a missing Referer gives error 153). This is separate from `patchRefererHeader`, which only patches Capacitor's main WebView during `cap sync`.
 
-Error 153 with `patchRefererHeader: true` usually means either the native iOS player path (fixed by the plugin `WKWebView` proxy above) or the main WebView patch never ran. The config block alone does nothing without `@capgo/capacitor-youtube-player` in app dependencies and a successful `npx cap sync`.
+Error 153 with `patchRefererHeader: true` usually means the main WebView patch never ran (the native iOS player does not depend on it). The config block alone does nothing without `@capgo/capacitor-youtube-player` in app dependencies and a successful `npx cap sync`.
 
 ## Fix YouTube Referer Blocking in the Main WebView
 

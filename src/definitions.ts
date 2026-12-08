@@ -19,13 +19,14 @@ import type {
 export interface YoutubePlayerPluginConfig {
   /**
    * Patch Capacitor's main WebView during `npx cap sync` so YouTube requests carry a valid `Referer`.
-   * The native player proxy does not depend on this flag.
+   * The native iOS player does not depend on this flag.
    *
    * @default false
    */
   patchRefererHeader?: boolean;
   /**
-   * `Referer` sent with YouTube requests (native player proxy and the optional Capacitor patch).
+   * `Referer` sent with YouTube requests: the base URL origin of the native iOS player page and the optional
+   * Capacitor patch. For the native iOS player only the origin (scheme, host and port) is used.
    * It must be an http(s) origin that is not `youtube.com`: YouTube answers a youtube.com Referer with
    * `Error code: 152 - 4` and a missing Referer with error 153. A future major may default to the app's own origin.
    *

@@ -19,125 +19,83 @@ class YoutubePlayerTests: XCTestCase {
     }
 
 
-    // MARK: - Referer Proxy Tests
-
-    func testHttpsURLConversion() {
-        let proxyURL = URL(string: "capgo-youtube://www.youtube.com/iframe_api")!
-        let httpsURL = YoutubePlayerRefererURLSchemeHandler.httpsURL(from: proxyURL)
-        XCTAssertEqual(httpsURL?.absoluteString, "https://www.youtube.com/iframe_api")
-    }
-
-    func testHttpsURLConversionWithQuery() {
-        let proxyURL = URL(string: "capgo-youtube://www.youtube.com/embed/test?autoplay=1")!
-        let httpsURL = YoutubePlayerRefererURLSchemeHandler.httpsURL(from: proxyURL)
-        XCTAssertEqual(httpsURL?.absoluteString, "https://www.youtube.com/embed/test?autoplay=1")
-    }
-
-    func testInvalidRefererFallsBackToValidation() {
-        XCTAssertFalse(YoutubePlayerRefererURLSchemeHandler.isValidReferer("capacitor://localhost"))
-        XCTAssertFalse(YoutubePlayerRefererURLSchemeHandler.isValidReferer(nil))
-        XCTAssertTrue(YoutubePlayerRefererURLSchemeHandler.isValidReferer("https://www.youtube.com"))
-    }
+    // MARK: - Player page origin (Referer) Tests
 
     func testDefaultRefererIsNotYoutube() {
-        let host = URL(string: YoutubePlayerRefererURLSchemeHandler.defaultReferer)?.host ?? ""
-        XCTAssertTrue(YoutubePlayerRefererURLSchemeHandler.isValidReferer(YoutubePlayerRefererURLSchemeHandler.defaultReferer))
+        let host = URL(string: YoutubePlayerReferer.defaultReferer)?.host ?? ""
+        XCTAssertEqual(YoutubePlayerReferer.defaultReferer, "https://localhost")
         XCTAssertFalse(host.hasSuffix("youtube.com"))
+        XCTAssertTrue(YoutubePlayerReferer.isValidReferer(YoutubePlayerReferer.defaultReferer))
     }
 
-    func testCookieMatchingUsesDomainPathAndSecureFlag() {
-        func cookie(_ name: String, domain: String, path: String = "/", secure: Bool = false) -> HTTPCookie {
-            var properties: [HTTPCookiePropertyKey: Any] = [
-                .name: name,
-                .value: "1",
-                .domain: domain,
-                .path: path
-            ]
-            if secure {
-                properties[.secure] = "TRUE"
-            }
-            return HTTPCookie(properties: properties)!
-        }
-
-        let cookies = [
-            cookie("a", domain: ".youtube.com"),
-            cookie("b", domain: "www.youtube.com", path: "/embed"),
-            cookie("c", domain: "example.com"),
-            cookie("d", domain: ".youtube.com", path: "/watch"),
-            cookie("e", domain: "youtube.com"),
-            cookie("f", domain: ".youtube.com", path: "/embed/ab"),
-            cookie("g", domain: ".youtube.com", path: "/embed/")
-        ]
-        let url = URL(string: "https://www.youtube.com/embed/abc")!
-        let names = YoutubePlayerRefererURLSchemeHandler.cookies(cookies, matching: url).map { $0.name }
-        XCTAssertEqual(names.sorted(), ["a", "b", "g"])
-
-        let ytCookies = YoutubePlayerRefererURLSchemeHandler.cookies(cookies, matching: URL(string: "https://youtube.com/embedder")!)
-        XCTAssertEqual(ytCookies.map { $0.name }.sorted(), ["a", "e"])
+    func testRefererValidation() {
+        XCTAssertFalse(YoutubePlayerReferer.isValidReferer(nil))
+        XCTAssertFalse(YoutubePlayerReferer.isValidReferer(""))
+        XCTAssertFalse(YoutubePlayerReferer.isValidReferer("capacitor://localhost"))
+        XCTAssertFalse(YoutubePlayerReferer.isValidReferer("localhost"))
+        XCTAssertTrue(YoutubePlayerReferer.isValidReferer("https://capgo.app"))
+        XCTAssertTrue(YoutubePlayerReferer.isValidReferer("http://localhost:3000"))
     }
 
-    func testPlayerPageURLUsesProxyScheme() {
-        XCTAssertEqual(
-            YoutubePlayerRefererURLSchemeHandler.playerPageURL().absoluteString,
-            "capgo-youtube://www.youtube.com/player"
+    func testPageOriginUsesConfiguredOriginOnly() {
+        XCTAssertEqual(YoutubePlayerReferer.pageOrigin(configured: "https://capgo.app/some/path?x=1"), "https://capgo.app")
+        XCTAssertEqual(YoutubePlayerReferer.pageOrigin(configured: "HTTPS://Capgo.App"), "https://capgo.app")
+        XCTAssertEqual(YoutubePlayerReferer.pageOrigin(configured: "http://localhost:3000/app"), "http://localhost:3000")
+    }
+
+    func testPageOriginFallsBackToDefault() {
+        XCTAssertEqual(YoutubePlayerReferer.pageOrigin(configured: nil), "https://localhost")
+        XCTAssertEqual(YoutubePlayerReferer.pageOrigin(configured: "not a url"), "https://localhost")
+        XCTAssertEqual(YoutubePlayerReferer.pageOrigin(configured: "capacitor://localhost"), "https://localhost")
+    }
+
+    func testBaseURLIsHttpsOriginWithTrailingSlash() {
+        XCTAssertEqual(YoutubePlayerReferer.baseURL(forOrigin: "https://localhost").absoluteString, "https://localhost/")
+        XCTAssertEqual(YoutubePlayerReferer.baseURL(forOrigin: "http://localhost:3000").absoluteString, "http://localhost:3000/")
+        XCTAssertEqual(YoutubePlayerReferer.baseURL(forOrigin: "https://localhost").host, "localhost")
+    }
+
+    // MARK: - Player HTML Tests
+
+    private func playerHTML(origin: String = "https://localhost", videoId: String = "M7lc1UVf-VE") -> String {
+        YoutubePlayerHTML.document(
+            videoId: videoId,
+            playerId: "yt-player",
+            playerVarsJSON: "{\"origin\":\"\(origin)\"}",
+            origin: origin,
+            eventHandlerName: YoutubePlayerPlugin.eventHandlerName
         )
     }
 
-    func testProxiedHostIncludesGooglevideo() {
-        XCTAssertTrue(YoutubePlayerRefererURLSchemeHandler.isProxiedHost("r4---sn-test.googlevideo.com"))
-        XCTAssertFalse(YoutubePlayerRefererURLSchemeHandler.isProxiedHost("example.com"))
+    func testPlayerHTMLLoadsIFrameAPIOverHttps() {
+        let html = playerHTML()
+        XCTAssertEqual(YoutubePlayerHTML.iframeAPIURL, "https://www.youtube.com/iframe_api")
+        XCTAssertTrue(html.contains("<script src=\"https://www.youtube.com/iframe_api\"></script>"))
     }
 
-    func testGooglevideoProxyUrlConversion() {
-        let proxyURL = URL(string: "capgo-youtube://r4---sn-test.googlevideo.com/videoplayback?itag=18")!
-        let httpsURL = YoutubePlayerRefererURLSchemeHandler.httpsURL(from: proxyURL)
-        XCTAssertEqual(httpsURL?.host, "r4---sn-test.googlevideo.com")
-        XCTAssertEqual(httpsURL?.scheme, "https")
+    func testPlayerHTMLDoesNotUseCustomSchemeOrHostOverride() {
+        let html = playerHTML()
+        XCTAssertFalse(html.contains("capgo-youtube"))
+        XCTAssertFalse(html.contains("<base "))
+        XCTAssertFalse(html.contains("host:"))
     }
 
-    func testProxyRequestKeepsPostMethodBodyAndHeaders() {
-        var incoming = URLRequest(url: URL(string: "capgo-youtube://www.youtube.com/youtubei/v1/player?key=k")!)
-        incoming.httpMethod = "POST"
-        incoming.httpBody = Data("{\"videoId\":\"abc\"}".utf8)
-        incoming.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        incoming.setValue("capgo-youtube://www.youtube.com", forHTTPHeaderField: "Origin")
-        incoming.setValue("capgo-youtube://www.youtube.com/embed/abc", forHTTPHeaderField: "Referer")
-        let httpsURL = URL(string: "https://www.youtube.com/youtubei/v1/player?key=k")!
-
-        let request = YoutubePlayerRefererURLSchemeHandler.proxyRequest(from: incoming, to: httpsURL, referer: "https://localhost")
-
-        XCTAssertEqual(request.url, httpsURL)
-        XCTAssertEqual(request.httpMethod, "POST")
-        XCTAssertEqual(request.httpBody, Data("{\"videoId\":\"abc\"}".utf8))
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Referer"), "https://localhost")
-        XCTAssertNil(request.value(forHTTPHeaderField: "Origin"))
+    func testPlayerHTMLEmbedsIdsAndOrigin() {
+        let html = playerHTML(origin: "https://capgo.app", videoId: "abc123")
+        XCTAssertTrue(html.contains("videoId: 'abc123'"))
+        XCTAssertTrue(html.contains("var playerId = 'yt-player';"))
+        XCTAssertTrue(html.contains("vars.origin = 'https://capgo.app';"))
+        XCTAssertTrue(html.contains("window.webkit.messageHandlers.\(YoutubePlayerPlugin.eventHandlerName)"))
     }
 
-    func testProxyRequestReadsBodyStream() {
-        var incoming = URLRequest(url: URL(string: "capgo-youtube://www.youtube.com/youtubei/v1/log_event")!)
-        incoming.httpMethod = "POST"
-        incoming.httpBodyStream = InputStream(data: Data("payload".utf8))
-
-        let request = YoutubePlayerRefererURLSchemeHandler.proxyRequest(
-            from: incoming,
-            to: URL(string: "https://www.youtube.com/youtubei/v1/log_event")!,
-            referer: "https://localhost"
-        )
-
-        XCTAssertEqual(request.httpMethod, "POST")
-        XCTAssertEqual(request.httpBody, Data("payload".utf8))
+    func testPlayerHTMLEscapesVideoId() {
+        let html = playerHTML(videoId: "a'b\\c\"d")
+        XCTAssertTrue(html.contains("videoId: 'a\\'b\\\\c\\\"d'"))
     }
 
-    func testProxyRequestDefaultsToGet() {
-        let incoming = URLRequest(url: URL(string: "capgo-youtube://i.ytimg.com/vi/abc/hqdefault.jpg")!)
-        let request = YoutubePlayerRefererURLSchemeHandler.proxyRequest(
-            from: incoming,
-            to: URL(string: "https://i.ytimg.com/vi/abc/hqdefault.jpg")!,
-            referer: "https://localhost"
-        )
-        XCTAssertEqual(request.httpMethod, "GET")
-        XCTAssertNil(request.httpBody)
+    func testEscapeJavaScriptEscapesControlCharacters() {
+        XCTAssertEqual(YoutubePlayerHTML.escapeJavaScript("a'b\nc"), "a\\'b\\nc")
+        XCTAssertEqual(YoutubePlayerHTML.escapeJavaScript("\\"), "\\\\")
     }
 
     // MARK: - Frame Validation Tests
