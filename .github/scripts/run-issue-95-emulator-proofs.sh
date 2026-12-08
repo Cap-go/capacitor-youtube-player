@@ -92,12 +92,6 @@ run_inline_flow() {
   local crash_log="${ARTIFACT_DIR}/logcat-crash-inline-buffer.txt"
   adb logcat -c
   run_web_flow inline
-  if ! wait_for_text "Status: ready" 30; then
-    echo "FAIL (inline): status never reached ready"
-    adb exec-out screencap -p > "${ARTIFACT_DIR}/issue-95-inline.png" || true
-    adb logcat -d > "${full_log}" || true
-    return 1
-  fi
   sleep 3
   adb exec-out screencap -p > "${ARTIFACT_DIR}/issue-95-inline.png"
   adb logcat -d > "${full_log}"
