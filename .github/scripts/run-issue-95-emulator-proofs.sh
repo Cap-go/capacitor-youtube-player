@@ -32,7 +32,7 @@ assert_no_issue_95_failures() {
     grep -E 'WebViewMethodCalledOnWrongThreadException|A WebView method was called on thread' "${logfile}" || true
     return 1
   fi
-  if grep -F 'enableAutomaticInitialization' "${logfile}" | grep -E 'IllegalStateException|FATAL EXCEPTION' >/dev/null; then
+  if grep -F 'enableAutomaticInitialization' "${logfile}" | grep -E 'IllegalStateException|FATAL EXCEPTION|AndroidRuntime' >/dev/null; then
     echo "FAIL (${tag}): enableAutomaticInitialization crash in logcat"
     grep -F 'enableAutomaticInitialization' "${logfile}" || true
     return 1
