@@ -110,6 +110,9 @@ jobs:
             if bun run verify:android; then
               exit 0
             fi
+            if [ "${attempt}" -eq 5 ]; then
+              break
+            fi
             echo "verify:android failed on attempt ${attempt}"
             sleep $((attempt * 15))
           done
