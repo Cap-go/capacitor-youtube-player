@@ -18,7 +18,17 @@ setup_cdp_forward() {
   adb shell am force-stop "${PKG}" || true
   adb forward --remove tcp:9222 >/dev/null 2>&1 || true
   adb shell am start -n "${PKG}/.MainActivity" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
-  adb forward tcp:9222 localabstract:chrome_devtools_remote
+  local attempt=0
+  while (( attempt < 60 )); do
+    adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
+    if curl -sf "http://127.0.0.1:9222/json/version" >/dev/null; then
+      return 0
+    fi
+    attempt=$((attempt + 1))
+    sleep 2
+  done
+  echo "FAIL: Chrome DevTools endpoint never became available"
+  return 1
 }
 
 run_web_flow() {
