@@ -95,6 +95,51 @@ class YoutubePlayerTests: XCTestCase {
         XCTAssertEqual(httpsURL?.scheme, "https")
     }
 
+    func testProxyRequestKeepsPostMethodBodyAndHeaders() {
+        var incoming = URLRequest(url: URL(string: "capgo-youtube://www.youtube.com/youtubei/v1/player?key=k")!)
+        incoming.httpMethod = "POST"
+        incoming.httpBody = Data("{\"videoId\":\"abc\"}".utf8)
+        incoming.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        incoming.setValue("capgo-youtube://www.youtube.com", forHTTPHeaderField: "Origin")
+        incoming.setValue("capgo-youtube://www.youtube.com/embed/abc", forHTTPHeaderField: "Referer")
+        let httpsURL = URL(string: "https://www.youtube.com/youtubei/v1/player?key=k")!
+
+        let request = YoutubePlayerRefererURLSchemeHandler.proxyRequest(from: incoming, to: httpsURL, referer: "https://localhost")
+
+        XCTAssertEqual(request.url, httpsURL)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.httpBody, Data("{\"videoId\":\"abc\"}".utf8))
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Referer"), "https://localhost")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Origin"))
+    }
+
+    func testProxyRequestReadsBodyStream() {
+        var incoming = URLRequest(url: URL(string: "capgo-youtube://www.youtube.com/youtubei/v1/log_event")!)
+        incoming.httpMethod = "POST"
+        incoming.httpBodyStream = InputStream(data: Data("payload".utf8))
+
+        let request = YoutubePlayerRefererURLSchemeHandler.proxyRequest(
+            from: incoming,
+            to: URL(string: "https://www.youtube.com/youtubei/v1/log_event")!,
+            referer: "https://localhost"
+        )
+
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.httpBody, Data("payload".utf8))
+    }
+
+    func testProxyRequestDefaultsToGet() {
+        let incoming = URLRequest(url: URL(string: "capgo-youtube://i.ytimg.com/vi/abc/hqdefault.jpg")!)
+        let request = YoutubePlayerRefererURLSchemeHandler.proxyRequest(
+            from: incoming,
+            to: URL(string: "https://i.ytimg.com/vi/abc/hqdefault.jpg")!,
+            referer: "https://localhost"
+        )
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertNil(request.httpBody)
+    }
+
     // MARK: - Frame Validation Tests
 
     func testFrameValidationAcceptsMinimumSize() throws {

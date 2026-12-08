@@ -487,7 +487,11 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                         if (!window.playerReady || !player) {
                             return { success: false, error: 'Player not ready' };
                         }
-                        const result = player[command](...args);
+                        let result = player[command](...args);
+                        if ((command === 'getVideoEmbedCode' || command === 'getVideoUrl') && typeof result === 'string') {
+                            // The widget host is the proxy scheme; return URLs that work outside the plugin.
+                            result = result.split('\(scheme)://').join('https://');
+                        }
                         return { success: true, value: result };
                     } catch (error) {
                         return { success: false, error: error.message };

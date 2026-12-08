@@ -39,10 +39,7 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
 
-        var request = URLRequest(url: httpsURL)
-        if request.value(forHTTPHeaderField: "Referer") == nil {
-            request.setValue(referer, forHTTPHeaderField: "Referer")
-        }
+        let request = Self.proxyRequest(from: urlSchemeTask.request, to: httpsURL, referer: referer)
 
         let taskID = ObjectIdentifier(urlSchemeTask)
         lock.lock()
@@ -114,6 +111,43 @@ final class YoutubePlayerRefererURLSchemeHandler: NSObject, WKURLSchemeHandler {
         let task = activeTasks.removeValue(forKey: ObjectIdentifier(urlSchemeTask))
         lock.unlock()
         task?.cancel()
+    }
+
+    /// Headers that must not be forwarded: the proxy sets Referer and Cookie itself, and the custom scheme Origin
+    /// (`capgo-youtube://...`) is not a valid web origin for YouTube.
+    private static let droppedHeaderFields: Set<String> = ["referer", "cookie", "origin", "host", "content-length"]
+
+    /// Builds the HTTPS request for a proxied scheme task, keeping its method, body and headers
+    /// (the embed player sends `/youtubei/v1/...` calls as POST with a JSON body).
+    static func proxyRequest(from incoming: URLRequest, to httpsURL: URL, referer: String) -> URLRequest {
+        var request = URLRequest(url: httpsURL)
+        request.httpMethod = incoming.httpMethod ?? "GET"
+        for (field, value) in incoming.allHTTPHeaderFields ?? [:] where !droppedHeaderFields.contains(field.lowercased()) {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
+        if let body = incoming.httpBody {
+            request.httpBody = body
+        } else if let stream = incoming.httpBodyStream {
+            request.httpBody = readAll(stream)
+        }
+        request.setValue(referer, forHTTPHeaderField: "Referer")
+        return request
+    }
+
+    private static func readAll(_ stream: InputStream) -> Data {
+        var data = Data()
+        let bufferSize = 16 * 1024
+        var buffer = [UInt8](repeating: 0, count: bufferSize)
+        stream.open()
+        defer { stream.close() }
+        while stream.hasBytesAvailable {
+            let read = stream.read(&buffer, maxLength: bufferSize)
+            if read <= 0 {
+                break
+            }
+            data.append(buffer, count: read)
+        }
+        return data
     }
 
     static func cookies(_ cookies: [HTTPCookie], matching url: URL) -> [HTTPCookie] {
