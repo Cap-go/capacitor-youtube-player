@@ -1,7 +1,9 @@
 package com.capgo.youtubeplayer;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowManager;
 import androidx.annotation.NonNull;
@@ -83,11 +85,14 @@ public class YoutubePlayerActivity extends AppCompatActivity {
     }
 
     /**
-     * android-youtube-player 12.x defaults enableAutomaticInitialization to true on a new view. Manual
-     * initialize() must disable it first.
+     * android-youtube-player 12.x starts automatic initialization inside the YouTubePlayerView constructor
+     * unless the enableAutomaticInitialization XML attribute is false. Setting the property after
+     * construction does not cancel that work and leaks a network callback, so the view is inflated from a
+     * layout that disables it before the manual initialize() call.
      */
-    static void configureLegacyPlayerView(@NonNull YouTubePlayerView youTubePlayerView) {
-        youTubePlayerView.setEnableAutomaticInitialization(false);
+    @NonNull
+    static YouTubePlayerView createLegacyPlayerView(@NonNull Context context) {
+        return (YouTubePlayerView) LayoutInflater.from(context).inflate(R.layout.capgo_youtube_legacy_player, null, false);
     }
 
     @Override
@@ -106,8 +111,7 @@ public class YoutubePlayerActivity extends AppCompatActivity {
             enterFullscreen();
         }
 
-        youTubePlayerView = new YouTubePlayerView(this);
-        configureLegacyPlayerView(youTubePlayerView);
+        youTubePlayerView = createLegacyPlayerView(this);
         setContentView(youTubePlayerView);
         getLifecycle().addObserver(youTubePlayerView);
 

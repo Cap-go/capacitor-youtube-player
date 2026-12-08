@@ -144,9 +144,7 @@ public class YoutubePlayer extends Plugin {
         try {
             YoutubePlayerFrame frame = YoutubePlayerFrame.from(playerFrame, playerSize);
             JSObject playerVars = call.getObject("playerVars", new JSObject());
-            if (!playerVars.has("origin")) {
-                playerVars.put("origin", webViewOrigin());
-            }
+            String origin = WebViewOriginResolver.resolvePlayerOrigin(playerVars, this::webViewOrigin);
             playerVars.put("playsinline", 1);
             playerVars.put("enablejsapi", 1);
             if (call.getBoolean("autoplay", false)) {
@@ -154,7 +152,6 @@ public class YoutubePlayer extends Plugin {
             }
 
             String playerVarsJson = playerVars.toString();
-            String origin = playerVars.getString("origin", webViewOrigin());
 
             call.setKeepAlive(true);
             pendingInitializeCalls.put(playerId, call);
