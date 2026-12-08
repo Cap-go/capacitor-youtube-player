@@ -21,6 +21,7 @@ import {
   IOS_PACKAGE_JSON,
   listUnpatchedRefererTargets,
   withYoutubePlayerPrefix,
+  writeText,
 } from './capacitor-youtube-referer-patch/shared.mjs';
 
 const tempRoots = [];
@@ -309,6 +310,23 @@ test('prefixes patch failures with [YoutubePlayer] exactly once', () => {
   assert.equal(withYoutubePlayerPrefix(alreadyPrefixed), alreadyPrefixed);
   assert.equal(withYoutubePlayerPrefix(new Error('boom')).message, '[YoutubePlayer] boom');
   assert.equal(withYoutubePlayerPrefix('plain').message, '[YoutubePlayer] plain');
+});
+
+test('writes patched files atomically and never leaves a partial file or temp file', () => {
+  const tempRoot = makeTempRoot('youtube-player-patch-atomic-');
+  const target = path.join(tempRoot, 'WebViewAssetHandler.swift');
+  fs.writeFileSync(target, 'original', { mode: 0o640 });
+  writeText(target, 'patched');
+  assert.equal(fs.readFileSync(target, 'utf8'), 'patched');
+  assert.equal(fs.statSync(target).mode & 0o777, 0o640);
+  assert.deepEqual(fs.readdirSync(tempRoot), ['WebViewAssetHandler.swift']);
+
+  const blocked = path.join(tempRoot, 'Blocked.swift');
+  fs.mkdirSync(blocked);
+  fs.writeFileSync(path.join(blocked, 'keep'), 'keep');
+  assert.throws(() => writeText(blocked, 'patched'));
+  assert.equal(fs.readFileSync(path.join(blocked, 'keep'), 'utf8'), 'keep');
+  assert.deepEqual(fs.readdirSync(tempRoot).sort(), ['Blocked.swift', 'WebViewAssetHandler.swift']);
 });
 
 const iosHandlerPath = 'node_modules/@capacitor/ios/Sources/Capacitor/Plugins/HttpRequestHandler.swift';

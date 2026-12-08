@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 
 export const PATCH_MARKER = 'CAPGO_YOUTUBE_REFERER_PATCH';
 export const PATCH_HOST_REVISION = 'googlevideo.com';
@@ -146,12 +147,22 @@ export function readText(file) {
 }
 
 /**
- * Write a UTF-8 text file.
+ * Write a UTF-8 text file atomically.
+ * The content goes to a temporary file in the same directory, which then replaces the target with a rename,
+ * so a failed write (for example a full disk) never leaves a truncated target behind.
  * @param {string} file
  * @param {string} content
  */
 export function writeText(file, content) {
-  fs.writeFileSync(file, content);
+  const tempFile = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.capgo-tmp`);
+  try {
+    const mode = fs.existsSync(file) ? fs.statSync(file).mode : undefined;
+    fs.writeFileSync(tempFile, content, mode === undefined ? undefined : { mode });
+    fs.renameSync(tempFile, file);
+  } catch (error) {
+    fs.rmSync(tempFile, { force: true });
+    throw error;
+  }
 }
 
 /**
