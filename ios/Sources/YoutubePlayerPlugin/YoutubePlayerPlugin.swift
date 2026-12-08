@@ -10,7 +10,7 @@ import UIKit
 @objc(YoutubePlayerPlugin)
 public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     static let eventHandlerName = "capgoYoutubePlayer"
-    private let pluginVersion: String = "9.0.0"
+    private let pluginVersion: String = "9.0.1"
     public let identifier = "YoutubePlayerPlugin"
     public let jsName = "YoutubePlayer"
     
@@ -151,11 +151,6 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
-        guard players[playerId]?.usesInlineFrame == true else {
-            call.reject("setPlayerFrame requires an inline player created with playerFrame")
-            return
-        }
-
         do {
             let frame = try YoutubePlayerFrame(
                 x: CGFloat(call.getDouble("x") ?? 0),
@@ -169,10 +164,12 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject("Player not found")
                     return
                 }
+                guard playerInstance.usesInlineFrame else {
+                    call.reject("setPlayerFrame requires an inline player created with playerFrame")
+                    return
+                }
 
-                playerInstance.containerView.frame = frame.cgRect
-                playerInstance.webView.frame = playerInstance.containerView.bounds
-                playerInstance.frame = frame
+                self.applyInlineFrame(frame, to: &playerInstance)
                 self.players[playerId] = playerInstance
 
                 call.resolve([
@@ -189,6 +186,95 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         } catch {
             rejectFrameError(error, call: call)
+        }
+    }
+
+    /// Stores the inline frame and applies it unless the player is shown in the fullscreen modal.
+    /// While fullscreen, the container is the modal's root view and must keep filling the screen
+    /// (apps call setPlayerFrame on every resize, e.g. a fold/unfold); the stored frame is
+    /// restored when fullscreen is exited.
+    private func applyInlineFrame(_ frame: YoutubePlayerFrame, to playerInstance: inout PlayerInstance) {
+        playerInstance.frame = frame
+        guard !playerInstance.isFullscreenModal else {
+            return
+        }
+        playerInstance.containerView.frame = frame.cgRect
+        playerInstance.webView.frame = playerInstance.containerView.bounds
+    }
+
+    /// Fullscreen modal hosting `playerView` edge to edge, plus a close button pinned to the safe area
+    /// so it never sits under the notch, the Dynamic Island or a foldable's cover-screen camera, and
+    /// follows fold/unfold and rotation through Auto Layout. Without it a fullscreen player could not
+    /// be left from the UI at all.
+    private func makeFullscreenViewController(hosting playerView: UIView, onClose: @escaping () -> Void) -> UIViewController {
+        let viewController = UIViewController()
+        viewController.modalPresentationStyle = .fullScreen
+        let rootView = UIView()
+        rootView.backgroundColor = .black
+        viewController.view = rootView
+
+        playerView.frame = rootView.bounds
+        playerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        rootView.addSubview(playerView)
+
+        var configuration = UIButton.Configuration.filled()
+        configuration.image = UIImage(systemName: "xmark")
+        configuration.cornerStyle = .capsule
+        configuration.baseBackgroundColor = UIColor.black.withAlphaComponent(0.6)
+        configuration.baseForegroundColor = .white
+        let closeButton = UIButton(configuration: configuration, primaryAction: UIAction { _ in onClose() })
+        closeButton.accessibilityLabel = "Close video"
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        rootView.addSubview(closeButton)
+        NSLayoutConstraint.activate([
+            closeButton.topAnchor.constraint(equalTo: rootView.safeAreaLayoutGuide.topAnchor, constant: 8),
+            closeButton.leadingAnchor.constraint(equalTo: rootView.safeAreaLayoutGuide.leadingAnchor, constant: 8),
+            closeButton.widthAnchor.constraint(equalToConstant: 44),
+            closeButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        return viewController
+    }
+
+    /// Close button handler: inline players go back to their inline frame, legacy fullscreen
+    /// players (which have no inline frame) are destroyed.
+    private func closeFullscreen(playerId: String) {
+        guard let playerInstance = players[playerId], playerInstance.isFullscreenModal else {
+            return
+        }
+        if playerInstance.usesInlineFrame {
+            exitInlineFullscreen(playerId: playerId) {}
+            return
+        }
+        teardownPlayer(playerId: playerId)
+        notifyListeners("fullscreenChange", data: ["playerId": playerId, "isFullscreen": false])
+    }
+
+    private func exitInlineFullscreen(playerId: String, completion: @escaping () -> Void) {
+        guard var playerInstance = players[playerId], playerInstance.isFullscreenModal,
+              let modalViewController = playerInstance.modalViewController else {
+            completion()
+            return
+        }
+        playerInstance.isFullscreenModal = false
+        playerInstance.modalViewController = nil
+        players[playerId] = playerInstance
+        modalViewController.dismiss(animated: true) { [weak self] in
+            guard let self = self else { return }
+            // Only reparent the player that was dismissed: a new player may have been created
+            // under the same id while the modal was animating out. In that case just drop the stale view.
+            guard let restored = self.players[playerId], restored.containerView === playerInstance.containerView else {
+                playerInstance.containerView.removeFromSuperview()
+                completion()
+                return
+            }
+            // Use the latest stored frame: the app may have re-synced it (fold, rotation) while fullscreen.
+            restored.containerView.removeFromSuperview()
+            restored.containerView.autoresizingMask = []
+            restored.containerView.frame = restored.frame.cgRect
+            restored.webView.frame = restored.containerView.bounds
+            self.bridge?.viewController?.view.addSubview(restored.containerView)
+            self.notifyListeners("fullscreenChange", data: ["playerId": playerId, "isFullscreen": false])
+            completion()
         }
     }
 
@@ -469,9 +555,9 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         webView.scrollView.isScrollEnabled = false
         webView.backgroundColor = .black
 
-        let playerViewController = UIViewController()
-        playerViewController.view = webView
-        playerViewController.modalPresentationStyle = .fullScreen
+        let playerViewController = makeFullscreenViewController(hosting: webView) { [weak self] in
+            self?.closeFullscreen(playerId: playerId)
+        }
 
         webView.load(URLRequest(url: YoutubePlayerRefererURLSchemeHandler.playerPageURL()))
 
@@ -634,6 +720,19 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
     
     private func executeJavaScript(_ playerId: String, script: String, completion: @escaping (Result<Any?, Error>) -> Void) {
+        // Capacitor calls plugin methods on its "bridge" queue, but WKWebView is main-thread only:
+        // iOS 27 WebKit kills the app (crashDueToApplicationCallingMainThreadOnlyWebKitAPIFromBackgroundThread).
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else {
+                    completion(.failure(NSError(domain: "YoutubePlayer", code: -1, userInfo: [NSLocalizedDescriptionKey: "Plugin released"])))
+                    return
+                }
+                self.executeJavaScript(playerId, script: script, completion: completion)
+            }
+            return
+        }
+
         guard let playerInstance = players[playerId] else {
             completion(.failure(NSError(domain: "YoutubePlayer", code: -1, userInfo: [NSLocalizedDescriptionKey: "Player not found"])))
             return
@@ -960,9 +1059,7 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                 )
 
                 var updatedInstance = playerInstance
-                updatedInstance.containerView.frame = frame.cgRect
-                updatedInstance.webView.frame = updatedInstance.containerView.bounds
-                updatedInstance.frame = frame
+                self.applyInlineFrame(frame, to: &updatedInstance)
                 self.players[playerId] = updatedInstance
 
                 call.resolve([
@@ -1388,10 +1485,10 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             }
 
             if inlineFullScreen, !playerInstance.isFullscreenModal, let parentView = self.bridge?.viewController {
-                let modalViewController = UIViewController()
                 playerInstance.containerView.removeFromSuperview()
-                modalViewController.view = playerInstance.containerView
-                modalViewController.modalPresentationStyle = .fullScreen
+                let modalViewController = self.makeFullscreenViewController(hosting: playerInstance.containerView) { [weak self] in
+                    self?.closeFullscreen(playerId: playerId)
+                }
                 playerInstance.isFullscreenModal = true
                 playerInstance.modalViewController = modalViewController
                 self.players[playerId] = playerInstance
@@ -1404,16 +1501,8 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                         ]
                     ])
                 }
-            } else if !inlineFullScreen, playerInstance.isFullscreenModal, let modalViewController = playerInstance.modalViewController {
-                let restoredFrame = playerInstance.frame
-                playerInstance.isFullscreenModal = false
-                playerInstance.modalViewController = nil
-                self.players[playerId] = playerInstance
-                modalViewController.dismiss(animated: true) {
-                    playerInstance.containerView.frame = restoredFrame.cgRect
-                    playerInstance.webView.frame = playerInstance.containerView.bounds
-                    self.bridge?.viewController?.view.addSubview(playerInstance.containerView)
-                    self.notifyListeners("fullscreenChange", data: ["playerId": playerId, "isFullscreen": false])
+            } else if !inlineFullScreen, playerInstance.isFullscreenModal {
+                self.exitInlineFullscreen(playerId: playerId) {
                     call.resolve([
                         "result": [
                             "method": "toggleFullScreen",
