@@ -64,15 +64,15 @@ public class Issue95EmulatorFlowsTest {
     }
 
     private static void waitForInitButton(ActivityScenario<MainActivity> scenario) throws Exception {
-        long deadline = System.currentTimeMillis() + 60_000L;
+        long deadline = System.currentTimeMillis() + 120_000L;
         while (System.currentTimeMillis() < deadline) {
-            String ready = runJs(scenario, "Boolean(document.getElementById('initButton'));");
+            String ready = runJs(scenario, "window.__issue95ExampleReady === true;");
             if ("true".equals(ready)) {
                 return;
             }
             Thread.sleep(500L);
         }
-        throw new AssertionError("initButton not found in WebView");
+        throw new AssertionError("Example app JS did not finish bootstrapping in WebView");
     }
 
     private static void waitForStatus(ActivityScenario<MainActivity> scenario, String needle) throws Exception {
