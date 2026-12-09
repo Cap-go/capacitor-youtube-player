@@ -162,19 +162,24 @@ public class Issue95EmulatorFlowsTest {
 
     private static void assertForegroundActivity(String activitySuffix) throws Exception {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        long deadline = System.currentTimeMillis() + 30_000L;
+        while (System.currentTimeMillis() < deadline) {
+            String foregroundPackage = device.getCurrentPackageName();
+            String resumed = readResumedActivityLine(device);
+            if (TARGET_PACKAGE.equals(foregroundPackage)
+                    && resumed != null
+                    && resumed.contains(activitySuffix)
+                    && resumed.contains(TARGET_PACKAGE)
+                    && !resumed.contains("com.google.android.apps.nexuslauncher")) {
+                return;
+            }
+            Thread.sleep(500L);
+        }
         String foregroundPackage = device.getCurrentPackageName();
-        assertTrue(
-                "Expected foreground package " + TARGET_PACKAGE + " but was " + foregroundPackage,
-                TARGET_PACKAGE.equals(foregroundPackage));
         String resumed = readResumedActivityLine(device);
-        assertNotNull("No mResumedActivity / topResumedActivity in dumpsys activity activities", resumed);
-        assertTrue(
-                "Expected resumed activity containing " + activitySuffix + " and " + TARGET_PACKAGE + " but was:\n"
-                        + resumed,
-                resumed.contains(activitySuffix) && resumed.contains(TARGET_PACKAGE));
-        assertTrue(
-                "Launcher must not be the resumed activity during capture:\n" + resumed,
-                !resumed.contains("com.google.android.apps.nexuslauncher"));
+        throw new AssertionError(
+                "Foreground activity not stable for screenshot."
+                        + " package=" + foregroundPackage + " resumed=" + resumed + " expected=" + activitySuffix);
     }
 
     private static void assertJsContains(ActivityScenario<MainActivity> scenario, String script, String needle)
