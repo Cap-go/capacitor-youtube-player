@@ -154,11 +154,8 @@ public class Issue95EmulatorFlowsTest {
 
     private static void saveScreenshot(String filename) throws Exception {
         Context storage = InstrumentationRegistry.getInstrumentation().getContext();
-        File dir = new File(storage.getExternalFilesDir(null), PROOF_DIR);
-        if (dir == null) {
-            dir = new File(storage.getFilesDir(), PROOF_DIR);
-        }
-        dir.mkdirs();
+        File dir = new File(storage.getFilesDir(), PROOF_DIR);
+        assertTrue("Failed to create proof dir " + dir.getAbsolutePath(), dir.mkdirs() || dir.isDirectory());
         File file = new File(dir, filename);
         Bitmap screen = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
         assertNotNull("UiAutomation.takeScreenshot returned null for " + filename, screen);
