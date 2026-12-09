@@ -9,7 +9,9 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.platform.io.PlatformTestStorageRegistry;
+import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
 import java.io.File;
 import java.io.OutputStream;
 import java.util.concurrent.CountDownLatch;
@@ -38,6 +40,7 @@ public class Issue95EmulatorFlowsTest {
             waitForStatus(scenario, "ready");
             assertJsContains(scenario, "document.getElementById('statusText').textContent", "ready");
             Thread.sleep(2_000L);
+            prepareForScreenshot();
             assertForegroundActivity("MainActivity");
             saveScreenshot(INLINE_SHOT);
         }
@@ -59,6 +62,7 @@ public class Issue95EmulatorFlowsTest {
             waitForLogcatSubstring("YoutubePlayerActivity", "Player ready, loading video", PLAYER_READY_TIMEOUT_MS);
             waitForLogcatContains(LEGACY_INIT_MESSAGE, PLAYER_READY_TIMEOUT_MS);
             Thread.sleep(2_000L);
+            prepareForScreenshot();
             assertForegroundActivity("YoutubePlayerActivity");
             saveScreenshot(LEGACY_SHOT);
         }
@@ -155,6 +159,27 @@ public class Issue95EmulatorFlowsTest {
             return topResumed;
         }
         return resumed;
+    }
+
+    private static void prepareForScreenshot() throws Exception {
+        UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        long deadline = System.currentTimeMillis() + 15_000L;
+        while (System.currentTimeMillis() < deadline) {
+            dismissSystemAnrIfPresent(device);
+            if (!device.hasObject(By.textContains("isn't responding"))) {
+                return;
+            }
+            device.pressBack();
+            Thread.sleep(500L);
+        }
+        throw new AssertionError("System dialog still blocking screenshot capture");
+    }
+
+    private static void dismissSystemAnrIfPresent(UiDevice device) {
+        UiObject2 wait = device.findObject(By.text("Wait"));
+        if (wait != null) {
+            wait.click();
+        }
     }
 
     private static void assertForegroundActivity(String activitySuffix) throws Exception {
