@@ -42,6 +42,7 @@ public class Issue95EmulatorFlowsTest {
             Thread.sleep(2_000L);
             prepareForScreenshot();
             assertForegroundActivity("MainActivity");
+            assertNoBlockingDialogBeforeScreenshot();
             saveScreenshot(INLINE_SHOT);
         }
     }
@@ -64,6 +65,7 @@ public class Issue95EmulatorFlowsTest {
             Thread.sleep(2_000L);
             prepareForScreenshot();
             assertForegroundActivity("YoutubePlayerActivity");
+            assertNoBlockingDialogBeforeScreenshot();
             saveScreenshot(LEGACY_SHOT);
         }
     }
@@ -166,7 +168,7 @@ public class Issue95EmulatorFlowsTest {
         long deadline = System.currentTimeMillis() + 15_000L;
         while (System.currentTimeMillis() < deadline) {
             dismissSystemAnrIfPresent(device);
-            if (!device.hasObject(By.textContains("isn't responding"))) {
+            if (!hasSystemAnrDialog(device)) {
                 return;
             }
             device.pressBack();
@@ -186,10 +188,16 @@ public class Issue95EmulatorFlowsTest {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         long deadline = System.currentTimeMillis() + 30_000L;
         while (System.currentTimeMillis() < deadline) {
+            dismissSystemAnrIfPresent(device);
+            if (hasSystemAnrDialog(device)) {
+                device.pressBack();
+                Thread.sleep(500L);
+                continue;
+            }
             String resumed = readResumedActivityLine(device);
             if (resumedActivityMatches(resumed, activitySuffix)) {
                 String foregroundPackage = device.getCurrentPackageName();
-                if (TARGET_PACKAGE.equals(foregroundPackage) || "android".equals(foregroundPackage)) {
+                if (TARGET_PACKAGE.equals(foregroundPackage)) {
                     return;
                 }
             }
@@ -200,6 +208,26 @@ public class Issue95EmulatorFlowsTest {
                         + readResumedActivityLine(device)
                         + " expected="
                         + activitySuffix);
+    }
+
+    private static void assertNoBlockingDialogBeforeScreenshot() throws Exception {
+        UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        prepareForScreenshot();
+        if (hasSystemAnrDialog(device)) {
+            throw new AssertionError("System ANR dialog still visible immediately before screenshot");
+        }
+        String foregroundPackage = device.getCurrentPackageName();
+        if (!TARGET_PACKAGE.equals(foregroundPackage)) {
+            throw new AssertionError(
+                    "Unexpected foreground package before screenshot: "
+                            + foregroundPackage
+                            + " resumed="
+                            + readResumedActivityLine(device));
+        }
+    }
+
+    private static boolean hasSystemAnrDialog(UiDevice device) {
+        return device.hasObject(By.textContains("isn't responding"));
     }
 
     private static boolean resumedActivityMatches(String resumed, String activitySuffix) {
