@@ -150,6 +150,7 @@ export function readText(file) {
  * Write a UTF-8 text file atomically.
  * The content goes to a temporary file in the same directory, which then replaces the target with a rename,
  * so a failed write (for example a full disk) never leaves a truncated target behind.
+ * The temporary file gets the original file permissions before the rename, whatever the umask is.
  * @param {string} file
  * @param {string} content
  */
@@ -158,6 +159,10 @@ export function writeText(file, content) {
   try {
     const mode = fs.existsSync(file) ? fs.statSync(file).mode : undefined;
     fs.writeFileSync(tempFile, content, mode === undefined ? undefined : { mode });
+    if (mode !== undefined) {
+      // writeFileSync applies the umask to the new file, so set the original permissions explicitly.
+      fs.chmodSync(tempFile, mode & 0o7777);
+    }
     fs.renameSync(tempFile, file);
   } catch (error) {
     fs.rmSync(tempFile, { force: true });

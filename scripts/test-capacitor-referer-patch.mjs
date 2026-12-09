@@ -315,7 +315,8 @@ test('prefixes patch failures with [YoutubePlayer] exactly once', () => {
 test('writes patched files atomically and never leaves a partial file or temp file', () => {
   const tempRoot = makeTempRoot('youtube-player-patch-atomic-');
   const target = path.join(tempRoot, 'WebViewAssetHandler.swift');
-  fs.writeFileSync(target, 'original', { mode: 0o640 });
+  fs.writeFileSync(target, 'original');
+  fs.chmodSync(target, 0o640);
   writeText(target, 'patched');
   assert.equal(fs.readFileSync(target, 'utf8'), 'patched');
   assert.equal(fs.statSync(target).mode & 0o777, 0o640);
