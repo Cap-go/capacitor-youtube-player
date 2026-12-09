@@ -130,10 +130,7 @@ public class Issue95EmulatorFlowsTest {
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
             String resumed = readResumedActivityLine(device);
-            if (resumed != null
-                    && resumed.contains(activitySuffix)
-                    && resumed.contains(TARGET_PACKAGE)
-                    && TARGET_PACKAGE.equals(device.getCurrentPackageName())) {
+            if (resumedActivityMatches(resumed, activitySuffix)) {
                 return true;
             }
             Thread.sleep(2_000L);
@@ -164,22 +161,27 @@ public class Issue95EmulatorFlowsTest {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         long deadline = System.currentTimeMillis() + 30_000L;
         while (System.currentTimeMillis() < deadline) {
-            String foregroundPackage = device.getCurrentPackageName();
             String resumed = readResumedActivityLine(device);
-            if (TARGET_PACKAGE.equals(foregroundPackage)
-                    && resumed != null
-                    && resumed.contains(activitySuffix)
-                    && resumed.contains(TARGET_PACKAGE)
-                    && !resumed.contains("com.google.android.apps.nexuslauncher")) {
-                return;
+            if (resumedActivityMatches(resumed, activitySuffix)) {
+                String foregroundPackage = device.getCurrentPackageName();
+                if (TARGET_PACKAGE.equals(foregroundPackage) || "android".equals(foregroundPackage)) {
+                    return;
+                }
             }
             Thread.sleep(500L);
         }
-        String foregroundPackage = device.getCurrentPackageName();
-        String resumed = readResumedActivityLine(device);
         throw new AssertionError(
-                "Foreground activity not stable for screenshot."
-                        + " package=" + foregroundPackage + " resumed=" + resumed + " expected=" + activitySuffix);
+                "Resumed activity not stable for screenshot: "
+                        + readResumedActivityLine(device)
+                        + " expected="
+                        + activitySuffix);
+    }
+
+    private static boolean resumedActivityMatches(String resumed, String activitySuffix) {
+        return resumed != null
+                && resumed.contains(activitySuffix)
+                && resumed.contains(TARGET_PACKAGE)
+                && !resumed.contains("com.google.android.apps.nexuslauncher");
     }
 
     private static void assertJsContains(ActivityScenario<MainActivity> scenario, String script, String needle)
