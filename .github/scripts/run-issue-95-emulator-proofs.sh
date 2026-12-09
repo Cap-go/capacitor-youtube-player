@@ -102,12 +102,14 @@ capture_after_flow() {
 }
 
 run_instrumentation_test issue95_inlineInitialize
-capture_after_flow inline issue-95-inline.png
+pull_flow_screenshot issue-95-inline.png
+capture_after_flow inline
 grep -E 'YoutubePlayer|WebViewOriginResolver|capgo|playerReady|Status' "${ARTIFACT_DIR}/logcat-inline.txt" \
   > "${ARTIFACT_DIR}/logcat-inline-filtered.txt" || true
 
 run_instrumentation_test issue95_legacyFullscreenInitialize
-capture_after_flow legacy issue-95-legacy-fullscreen.png
+pull_flow_screenshot issue-95-legacy-fullscreen.png
+capture_after_flow legacy
 grep -E 'YoutubePlayerActivity|enableAutomaticInitialization|AndroidRuntime|FATAL|capgo' "${ARTIFACT_DIR}/logcat-legacy.txt" \
   > "${ARTIFACT_DIR}/logcat-legacy-filtered.txt" || true
 
