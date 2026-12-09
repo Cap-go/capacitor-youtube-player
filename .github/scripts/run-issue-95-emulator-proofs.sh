@@ -66,17 +66,18 @@ run_instrumentation_test() {
 
 pull_flow_screenshot() {
   local shot="$1"
-  local remote_rel="files/${PROOF_DIR}/${shot}"
+  local cache_rel="cache/${PROOF_DIR}/${shot}"
+  local files_rel="files/${PROOF_DIR}/${shot}"
   local min_bytes=10000
   local pulled=0
 
-  if adb exec-out run-as "${TEST_PKG}" cat "${remote_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
+  if adb exec-out run-as "${PKG}" cat "${cache_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
     pulled=1
-  elif adb pull "/sdcard/Android/data/${TEST_PKG}/files/${PROOF_DIR}/${shot}" "${ARTIFACT_DIR}/${shot}" >/dev/null 2>&1; then
+  elif adb exec-out run-as "${TEST_PKG}" cat "${files_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
     pulled=1
-  elif adb exec-out run-as "${PKG}" cat "${remote_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
+  elif adb exec-out run-as "${PKG}" cat "${files_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
     pulled=1
-  elif adb pull "/sdcard/Android/data/${PKG}/files/${PROOF_DIR}/${shot}" "${ARTIFACT_DIR}/${shot}" >/dev/null 2>&1; then
+  elif adb pull "/sdcard/Android/data/${PKG}/cache/${PROOF_DIR}/${shot}" "${ARTIFACT_DIR}/${shot}" >/dev/null 2>&1; then
     pulled=1
   fi
   if [ "${pulled}" -ne 1 ]; then
@@ -93,11 +94,8 @@ pull_flow_screenshot() {
 
 capture_after_flow() {
   local tag="$1"
-  local shot="$2"
   local full_log="${ARTIFACT_DIR}/logcat-${tag}-full.txt"
   local crash_log="${ARTIFACT_DIR}/logcat-crash-${tag}-buffer.txt"
-  sleep 1
-  pull_flow_screenshot "${shot}"
   adb logcat -d > "${full_log}"
   adb logcat -d -b crash > "${crash_log}" || true
   assert_no_issue_95_failures "${tag}" "${full_log}" "${crash_log}"
