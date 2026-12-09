@@ -3,6 +3,7 @@ package app.capgo.youtube.player;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
@@ -152,7 +153,11 @@ public class Issue95EmulatorFlowsTest {
     }
 
     private static void saveScreenshot(String filename) throws Exception {
-        File dir = new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir(), PROOF_DIR);
+        Context storage = InstrumentationRegistry.getInstrumentation().getContext();
+        File dir = new File(storage.getExternalFilesDir(null), PROOF_DIR);
+        if (dir == null) {
+            dir = new File(storage.getFilesDir(), PROOF_DIR);
+        }
         dir.mkdirs();
         File file = new File(dir, filename);
         Bitmap screen = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();

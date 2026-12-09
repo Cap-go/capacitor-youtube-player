@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ARTIFACT_DIR="${ROOT_DIR}/artifacts/issue-95"
 ANDROID_DIR="${ROOT_DIR}/example-app/android"
 PKG=app.capgo.youtube.player
+TEST_PKG="${PKG}.test"
 TEST_CLASS=app.capgo.youtube.player.Issue95EmulatorFlowsTest
 PROOF_DIR=issue95-proof
 
@@ -67,9 +68,19 @@ pull_flow_screenshot() {
   local shot="$1"
   local remote_rel="files/${PROOF_DIR}/${shot}"
   local min_bytes=10000
+  local pulled=0
 
-  if ! adb exec-out run-as "${PKG}" cat "${remote_rel}" > "${ARTIFACT_DIR}/${shot}"; then
-    echo "FAIL: could not read ${remote_rel} from ${PKG} (instrumented test must save before teardown)"
+  if adb exec-out run-as "${TEST_PKG}" cat "${remote_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
+    pulled=1
+  elif adb pull "/sdcard/Android/data/${TEST_PKG}/files/${PROOF_DIR}/${shot}" "${ARTIFACT_DIR}/${shot}" >/dev/null 2>&1; then
+    pulled=1
+  elif adb exec-out run-as "${PKG}" cat "${remote_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
+    pulled=1
+  elif adb pull "/sdcard/Android/data/${PKG}/files/${PROOF_DIR}/${shot}" "${ARTIFACT_DIR}/${shot}" >/dev/null 2>&1; then
+    pulled=1
+  fi
+  if [ "${pulled}" -ne 1 ]; then
+    echo "FAIL: could not pull ${shot} from ${TEST_PKG} or ${PKG} (save before teardown)"
     return 1
   fi
   local size
