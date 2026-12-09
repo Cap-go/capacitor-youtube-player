@@ -120,30 +120,52 @@ public class Issue95EmulatorFlowsTest {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
-            String top = device.executeShellCommand("dumpsys activity top");
-            if (top.contains(activitySuffix)) {
+            String resumed = readResumedActivityLine(device);
+            if (resumed != null
+                    && resumed.contains(activitySuffix)
+                    && resumed.contains(TARGET_PACKAGE)
+                    && TARGET_PACKAGE.equals(device.getCurrentPackageName())) {
                 return true;
-            }
-            String activities = device.executeShellCommand("dumpsys activity activities");
-            for (String line : activities.split("\n")) {
-                if (line.contains("mResumedActivity") && line.contains(activitySuffix)) {
-                    return true;
-                }
             }
             Thread.sleep(2_000L);
         }
         return false;
     }
 
+    private static String readResumedActivityLine(UiDevice device) throws Exception {
+        String activities = device.executeShellCommand("dumpsys activity activities");
+        String topResumed = null;
+        String resumed = null;
+        for (String line : activities.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("topResumedActivity=")) {
+                topResumed = trimmed;
+            }
+            if (trimmed.startsWith("mResumedActivity:")) {
+                resumed = trimmed;
+            }
+        }
+        if (topResumed != null) {
+            return topResumed;
+        }
+        return resumed;
+    }
+
     private static void assertForegroundActivity(String activitySuffix) throws Exception {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
-        String top = device.executeShellCommand("dumpsys activity top");
+        String foregroundPackage = device.getCurrentPackageName();
         assertTrue(
-                "Expected foreground activity containing " + activitySuffix + " and " + TARGET_PACKAGE + ":\n" + top,
-                top.contains(activitySuffix) && top.contains(TARGET_PACKAGE));
+                "Expected foreground package " + TARGET_PACKAGE + " but was " + foregroundPackage,
+                TARGET_PACKAGE.equals(foregroundPackage));
+        String resumed = readResumedActivityLine(device);
+        assertNotNull("No mResumedActivity / topResumedActivity in dumpsys activity activities", resumed);
         assertTrue(
-                "Launcher must not be the foreground activity during capture:\n" + top,
-                !top.contains("com.google.android.apps.nexuslauncher") || top.contains(activitySuffix));
+                "Expected resumed activity containing " + activitySuffix + " and " + TARGET_PACKAGE + " but was:\n"
+                        + resumed,
+                resumed.contains(activitySuffix) && resumed.contains(TARGET_PACKAGE));
+        assertTrue(
+                "Launcher must not be the resumed activity during capture:\n" + resumed,
+                !resumed.contains("com.google.android.apps.nexuslauncher"));
     }
 
     private static void assertJsContains(ActivityScenario<MainActivity> scenario, String script, String needle)
