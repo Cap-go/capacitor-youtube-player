@@ -3,12 +3,14 @@ package app.capgo.youtube.player;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.graphics.Bitmap;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.UiDevice;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -24,6 +26,8 @@ public class Issue95EmulatorFlowsTest {
 
     private static final long PLAYER_READY_TIMEOUT_MS = 120_000L;
     private static final String LEGACY_INIT_MESSAGE = "Youtube Player View initialized.";
+    private static final String TARGET_PACKAGE = "app.capgo.youtube.player";
+    private static final long MIN_SCREENSHOT_BYTES = 10_000L;
 
     @Test
     public void issue95_inlineInitialize() throws Exception {
@@ -31,6 +35,9 @@ public class Issue95EmulatorFlowsTest {
             waitForInitButton(scenario);
             runJs(scenario, "document.getElementById('initButton').click();");
             waitForStatus(scenario, "ready");
+            assertJsContains(scenario, "document.getElementById('statusText').textContent", "ready");
+            Thread.sleep(2_000L);
+            assertForegroundActivity("MainActivity");
             saveScreenshot(INLINE_SHOT);
         }
     }
@@ -49,6 +56,8 @@ public class Issue95EmulatorFlowsTest {
                     waitForResumedActivity("YoutubePlayerActivity", PLAYER_READY_TIMEOUT_MS));
             waitForLogcatSubstring("YoutubePlayerActivity", "Player ready, loading video", PLAYER_READY_TIMEOUT_MS);
             waitForLogcatContains(LEGACY_INIT_MESSAGE, PLAYER_READY_TIMEOUT_MS);
+            Thread.sleep(2_000L);
+            assertForegroundActivity("YoutubePlayerActivity");
             saveScreenshot(LEGACY_SHOT);
         }
     }
@@ -125,15 +134,38 @@ public class Issue95EmulatorFlowsTest {
         return false;
     }
 
+    private static void assertForegroundActivity(String activitySuffix) throws Exception {
+        UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        String top = device.executeShellCommand("dumpsys activity top");
+        assertTrue(
+                "Expected foreground activity containing " + activitySuffix + " and " + TARGET_PACKAGE + ":\n" + top,
+                top.contains(activitySuffix) && top.contains(TARGET_PACKAGE));
+        assertTrue(
+                "Launcher must not be the foreground activity during capture:\n" + top,
+                !top.contains("com.google.android.apps.nexuslauncher") || top.contains(activitySuffix));
+    }
+
+    private static void assertJsContains(ActivityScenario<MainActivity> scenario, String script, String needle)
+            throws Exception {
+        String value = runJs(scenario, script);
+        assertTrue("Expected JS value to contain \"" + needle + "\" but was: " + value, value.contains(needle));
+    }
+
     private static void saveScreenshot(String filename) throws Exception {
-        File dir = InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(PROOF_DIR);
-        if (dir == null) {
-            throw new AssertionError("External proof dir unavailable");
-        }
+        File dir = new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir(), PROOF_DIR);
         dir.mkdirs();
         File file = new File(dir, filename);
-        UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
-        assertTrue("Failed to save screenshot " + filename, device.takeScreenshot(file));
+        Bitmap screen = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+        assertNotNull("UiAutomation.takeScreenshot returned null for " + filename, screen);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            assertTrue("Failed to compress screenshot " + filename, screen.compress(Bitmap.CompressFormat.PNG, 100, out));
+            out.flush();
+        } finally {
+            screen.recycle();
+        }
+        assertTrue(
+                "Screenshot too small (likely not real UI): " + file.length() + " bytes",
+                file.length() >= MIN_SCREENSHOT_BYTES);
     }
 
     private static String runJs(ActivityScenario<MainActivity> scenario, String script) throws Exception {

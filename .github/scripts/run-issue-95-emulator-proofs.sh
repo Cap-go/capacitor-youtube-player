@@ -65,11 +65,19 @@ run_instrumentation_test() {
 
 pull_flow_screenshot() {
   local shot="$1"
-  local device_path="/sdcard/Android/data/${PKG}/files/${PROOF_DIR}/${shot}"
-  if adb pull "${device_path}" "${ARTIFACT_DIR}/${shot}" >/dev/null 2>&1; then
-    return 0
+  local remote_rel="files/${PROOF_DIR}/${shot}"
+  local min_bytes=10000
+
+  if ! adb exec-out run-as "${PKG}" cat "${remote_rel}" > "${ARTIFACT_DIR}/${shot}"; then
+    echo "FAIL: could not read ${remote_rel} from ${PKG} (instrumented test must save before teardown)"
+    return 1
   fi
-  adb exec-out screencap -p > "${ARTIFACT_DIR}/${shot}"
+  local size
+  size="$(wc -c < "${ARTIFACT_DIR}/${shot}" | tr -d ' ')"
+  if [ "${size}" -lt "${min_bytes}" ]; then
+    echo "FAIL: ${shot} is only ${size} bytes (expected at least ${min_bytes})"
+    return 1
+  fi
 }
 
 capture_after_flow() {
