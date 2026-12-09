@@ -66,24 +66,15 @@ run_instrumentation_test() {
 
 pull_flow_screenshot() {
   local shot="$1"
-  local cache_rel="cache/${PROOF_DIR}/${shot}"
-  local files_rel="files/${PROOF_DIR}/${shot}"
   local min_bytes=10000
-  local pulled=0
+  local found=""
 
-  if adb exec-out run-as "${PKG}" cat "${cache_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
-    pulled=1
-  elif adb exec-out run-as "${TEST_PKG}" cat "${files_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
-    pulled=1
-  elif adb exec-out run-as "${PKG}" cat "${files_rel}" > "${ARTIFACT_DIR}/${shot}" 2>/dev/null; then
-    pulled=1
-  elif adb pull "/sdcard/Android/data/${PKG}/cache/${PROOF_DIR}/${shot}" "${ARTIFACT_DIR}/${shot}" >/dev/null 2>&1; then
-    pulled=1
-  fi
-  if [ "${pulled}" -ne 1 ]; then
-    echo "FAIL: could not pull ${shot} from ${TEST_PKG} or ${PKG} (save before teardown)"
+  found="$(find "${ANDROID_DIR}/app/build/outputs" -type f -name "${shot}" 2>/dev/null | head -n 1 || true)"
+  if [ -z "${found}" ]; then
+    echo "FAIL: ${shot} not found under ${ANDROID_DIR}/app/build/outputs (use PlatformTestStorage in the test)"
     return 1
   fi
+  cp "${found}" "${ARTIFACT_DIR}/${shot}"
   local size
   size="$(wc -c < "${ARTIFACT_DIR}/${shot}" | tr -d ' ')"
   if [ "${size}" -lt "${min_bytes}" ]; then

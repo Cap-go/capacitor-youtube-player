@@ -3,15 +3,15 @@ package app.capgo.youtube.player;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.platform.io.PlatformTestStorageRegistry;
 import androidx.test.uiautomator.UiDevice;
 import java.io.File;
-import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -153,21 +153,14 @@ public class Issue95EmulatorFlowsTest {
     }
 
     private static void saveScreenshot(String filename) throws Exception {
-        Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        File dir = new File(app.getCacheDir(), PROOF_DIR);
-        assertTrue("Failed to create proof dir " + dir.getAbsolutePath(), dir.mkdirs() || dir.isDirectory());
-        File file = new File(dir, filename);
         Bitmap screen = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
         assertNotNull("UiAutomation.takeScreenshot returned null for " + filename, screen);
-        try (FileOutputStream out = new FileOutputStream(file)) {
+        try (OutputStream out = PlatformTestStorageRegistry.getInstance().openOutputFile(filename)) {
             assertTrue("Failed to compress screenshot " + filename, screen.compress(Bitmap.CompressFormat.PNG, 100, out));
             out.flush();
         } finally {
             screen.recycle();
         }
-        assertTrue(
-                "Screenshot too small (likely not real UI): " + file.length() + " bytes",
-                file.length() >= MIN_SCREENSHOT_BYTES);
     }
 
     private static String runJs(ActivityScenario<MainActivity> scenario, String script) throws Exception {
