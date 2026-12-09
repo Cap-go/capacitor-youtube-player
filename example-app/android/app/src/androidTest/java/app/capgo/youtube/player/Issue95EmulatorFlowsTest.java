@@ -47,6 +47,7 @@ public class Issue95EmulatorFlowsTest {
     public void issue95_legacyFullscreenInitialize() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             waitForInitButton(scenario);
+            clearLogcat();
             runJs(
                     scenario,
                     "var s=document.getElementById('displayMode'); s.value='fullscreen';"
@@ -91,11 +92,15 @@ public class Issue95EmulatorFlowsTest {
         throw new AssertionError("Timed out waiting for status containing: " + needle);
     }
 
+    private static void clearLogcat() throws Exception {
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).executeShellCommand("logcat -c");
+    }
+
     private static void waitForLogcatSubstring(String tag, String needle, long timeoutMs) throws Exception {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
-            String log = device.executeShellCommand("logcat -d");
+            String log = readLogcatSinceCurrentRun(device);
             if (log.contains(tag) && log.contains(needle)) {
                 return;
             }
@@ -108,12 +113,16 @@ public class Issue95EmulatorFlowsTest {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
-            if (device.executeShellCommand("logcat -d").contains(needle)) {
+            if (readLogcatSinceCurrentRun(device).contains(needle)) {
                 return;
             }
             Thread.sleep(2_000L);
         }
         throw new AssertionError("Timed out waiting for logcat containing: " + needle);
+    }
+
+    private static String readLogcatSinceCurrentRun(UiDevice device) throws Exception {
+        return device.executeShellCommand("logcat -d -v brief");
     }
 
     private static boolean waitForResumedActivity(String activitySuffix, long timeoutMs) throws Exception {
