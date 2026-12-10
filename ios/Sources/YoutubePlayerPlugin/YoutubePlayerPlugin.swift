@@ -23,7 +23,6 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private struct PlayerInstance {
         let containerView: UIView
         let webView: WKWebView
-        let schemeHandler: YoutubePlayerRefererURLSchemeHandler
         var frame: YoutubePlayerFrame
         var isFullscreenModal: Bool
         var modalViewController: UIViewController?
@@ -317,129 +316,9 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         return "\(scheme)://\(host)"
     }
 
-    private func youtubeRefererValue() -> String {
-        let configuredReferer = getConfig().getString("refererHeader", YoutubePlayerRefererURLSchemeHandler.defaultReferer)
-        if YoutubePlayerRefererURLSchemeHandler.isValidReferer(configuredReferer) {
-            return configuredReferer!
-        }
-        return YoutubePlayerRefererURLSchemeHandler.defaultReferer
-    }
-
-    private func buildPlayerHTML(videoId: String, playerId: String, playerVarsJSON: String, origin: String) -> String {
-        let escapedVideoId = escapeJavaScript(videoId)
-        let escapedPlayerId = escapeJavaScript(playerId)
-        let escapedOrigin = escapeJavaScript(origin)
-        let scheme = YoutubePlayerRefererURLSchemeHandler.scheme
-        return """
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <base href="\(scheme)://www.youtube.com/">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-            <meta name="referrer" content="strict-origin-when-cross-origin">
-            <style>
-                body, html {
-                    margin: 0;
-                    padding: 0;
-                    width: 100%;
-                    height: 100%;
-                    background-color: #000;
-                    overflow: hidden;
-                }
-                #player {
-                    width: 100%;
-                    height: 100%;
-                }
-            </style>
-        </head>
-        <body>
-            <div id="player"></div>
-            <script src="/iframe_api"></script>
-            <script>
-                var player;
-                var timeUpdateInterval;
-                window.playerReady = false;
-                var playerId = '\(escapedPlayerId)';
-
-                function postEvent(type, data) {
-                    var payload = data || {};
-                    payload.type = type;
-                    payload.playerId = playerId;
-                    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.\(Self.eventHandlerName)) {
-                        window.webkit.messageHandlers.\(Self.eventHandlerName).postMessage(payload);
-                    }
-                }
-
-                function startTimeUpdates() {
-                    stopTimeUpdates();
-                    timeUpdateInterval = setInterval(function() {
-                        if (player && player.getCurrentTime) {
-                            postEvent('currentTimeChange', { currentTime: player.getCurrentTime() });
-                        }
-                    }, 250);
-                }
-
-                function stopTimeUpdates() {
-                    if (timeUpdateInterval) {
-                        clearInterval(timeUpdateInterval);
-                        timeUpdateInterval = null;
-                    }
-                }
-
-                function onYouTubeIframeAPIReady() {
-                    var vars = \(playerVarsJSON);
-                    if (!vars.origin) {
-                        vars.origin = '\(escapedOrigin)';
-                    }
-                    player = new YT.Player('player', {
-                        videoId: '\(escapedVideoId)',
-                        playerVars: vars,
-                        events: {
-                            'onReady': onPlayerReady,
-                            'onStateChange': onPlayerStateChange,
-                            'onError': onPlayerError,
-                            'onPlaybackRateChange': onPlaybackRateChange
-                        }
-                    });
-                }
-
-                function onPlayerReady(event) {
-                    window.playerReady = true;
-                    postEvent('playerReady', {});
-                }
-
-                function onPlayerStateChange(event) {
-                    postEvent('playerStateChange', { state: event.data });
-                    if (event.data === YT.PlayerState.PLAYING) {
-                        startTimeUpdates();
-                    } else {
-                        stopTimeUpdates();
-                    }
-                }
-
-                function onPlayerError(event) {
-                    postEvent('playerError', { code: event.data });
-                }
-
-                function onPlaybackRateChange(event) {
-                    postEvent('playbackRateChange', { playbackRate: event.data });
-                }
-
-                function executePlayerCommand(command, ...args) {
-                    try {
-                        if (!window.playerReady || !player) {
-                            return { success: false, error: 'Player not ready' };
-                        }
-                        const result = player[command](...args);
-                        return { success: true, value: result };
-                    } catch (error) {
-                        return { success: false, error: error.message };
-                    }
-                }
-            </script>
-        </body>
-        </html>
-        """
+    /// The page origin the player document is loaded with (the `refererHeader` config, default `https://localhost`).
+    private func youtubePlayerPageOrigin() -> String {
+        YoutubePlayerReferer.pageOrigin(configured: getConfig().getString("refererHeader", YoutubePlayerReferer.defaultReferer))
     }
 
     private func createPlayer(call: CAPPluginCall, playerId: String, videoId: String) {
@@ -475,23 +354,23 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         let autoplay = call.getBool("autoplay") ?? false
         playerVars["autoplay"] = autoplay ? 1 : 0
 
+        // The embed iframe only gets a valid Referer when the document origin is a real https origin that is not
+        // youtube.com, and the IFrame API only accepts messages from the iframe for that same `origin`.
+        let pageOrigin = youtubePlayerPageOrigin()
+        playerVars["origin"] = pageOrigin
         let playerVarsJSON = (try? JSONSerialization.data(withJSONObject: playerVars))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-
-        let origin = playerVars["origin"] as? String ?? webViewOrigin()
-        let referer = youtubeRefererValue()
-        let playerHTML = buildPlayerHTML(
+        let playerHTML = YoutubePlayerHTML.document(
             videoId: videoId,
             playerId: playerId,
             playerVarsJSON: playerVarsJSON,
-            origin: origin
+            origin: pageOrigin,
+            eventHandlerName: Self.eventHandlerName
         )
-        let schemeHandler = YoutubePlayerRefererURLSchemeHandler(referer: referer, playerHTML: playerHTML)
 
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = false
         configuration.mediaTypesRequiringUserActionForPlayback = []
-        configuration.setURLSchemeHandler(schemeHandler, forURLScheme: YoutubePlayerRefererURLSchemeHandler.scheme)
 
         let eventBridge = YoutubePlayerEventBridge(plugin: self, playerId: playerId)
         configuration.userContentController.add(eventBridge, name: Self.eventHandlerName)
@@ -505,13 +384,12 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             self?.closeFullscreen(playerId: playerId)
         }
 
-        webView.load(URLRequest(url: YoutubePlayerRefererURLSchemeHandler.playerPageURL()))
+        webView.loadHTMLString(playerHTML, baseURL: YoutubePlayerReferer.baseURL(forOrigin: pageOrigin))
 
         let placeholderFrame = try! YoutubePlayerFrame(x: 0, y: 0, width: 640, height: 360)
         let playerInstance = PlayerInstance(
             containerView: webView,
             webView: webView,
-            schemeHandler: schemeHandler,
             frame: placeholderFrame,
             isFullscreenModal: true,
             modalViewController: playerViewController,
@@ -555,24 +433,25 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             let autoplay = call.getBool("autoplay") ?? false
             playerVars["autoplay"] = autoplay ? 1 : 0
 
+            // The embed iframe only gets a valid Referer when the document origin is a real https origin that is not
+            // youtube.com, and the IFrame API only accepts messages from the iframe for that same `origin`.
+            let pageOrigin = youtubePlayerPageOrigin()
+            playerVars["origin"] = pageOrigin
             let playerVarsJSON = (try? JSONSerialization.data(withJSONObject: playerVars))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-
-            let origin = playerVars["origin"] as? String ?? "capacitor://localhost"
-            let referer = youtubeRefererValue()
-            let playerHTML = buildPlayerHTML(
+            let playerHTML = YoutubePlayerHTML.document(
                 videoId: videoId,
                 playerId: playerId,
                 playerVarsJSON: playerVarsJSON,
-                origin: origin
+                origin: pageOrigin,
+                eventHandlerName: Self.eventHandlerName
             )
-            let schemeHandler = YoutubePlayerRefererURLSchemeHandler(referer: referer, playerHTML: playerHTML)
+
 
             let configuration = WKWebViewConfiguration()
             configuration.allowsInlineMediaPlayback = true
             configuration.mediaTypesRequiringUserActionForPlayback = []
-            configuration.setURLSchemeHandler(schemeHandler, forURLScheme: YoutubePlayerRefererURLSchemeHandler.scheme)
-
+    
             let eventBridge = YoutubePlayerEventBridge(plugin: self, playerId: playerId)
             configuration.userContentController.add(eventBridge, name: Self.eventHandlerName)
             eventBridges[playerId] = eventBridge
@@ -595,13 +474,12 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             parentView.addSubview(containerView)
 
-            webView.load(URLRequest(url: YoutubePlayerRefererURLSchemeHandler.playerPageURL()))
+            webView.loadHTMLString(playerHTML, baseURL: YoutubePlayerReferer.baseURL(forOrigin: pageOrigin))
 
             let playerInstance = PlayerInstance(
                 containerView: containerView,
                 webView: webView,
-                schemeHandler: schemeHandler,
-                frame: frame,
+                    frame: frame,
                 isFullscreenModal: false,
                 modalViewController: nil,
                 usesInlineFrame: true
@@ -618,16 +496,7 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func escapeJavaScript(_ string: String) -> String {
-        return string
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "'", with: "\\'")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
-            .replacingOccurrences(of: "\t", with: "\\t")
-            .replacingOccurrences(of: "\u{08}", with: "\\b")  // backspace
-            .replacingOccurrences(of: "\u{0C}", with: "\\f")  // form feed
-            .replacingOccurrences(of: "\u{00}", with: "\\0")  // null
+        YoutubePlayerHTML.escapeJavaScript(string)
     }
     
     private func executePlayerCommandWithOptions(_ call: CAPPluginCall, playerId: String, command: String, optionsKey: String, includeOptionsInResult: Bool = true) {

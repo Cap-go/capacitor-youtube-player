@@ -6,21 +6,26 @@ import {
   ANDROID_PACKAGE_JSON,
   IOS_PACKAGE_JSON,
   PATCH_MARKER,
-  applyPatch,
+  PatchAnchorError,
   ensureSupportedCapacitorVersion,
   fileExists,
   getPatchConfig,
+  listUnpatchedRefererTargets,
   parseCapacitorConfig,
+  planPatch,
   readText,
+  writeText,
+  withYoutubePlayerPrefix,
 } from './capacitor-youtube-referer-patch/shared.mjs';
 import { ANDROID_PATCH_TARGETS } from './capacitor-youtube-referer-patch/android.mjs';
-import { IOS_PATCH_TARGETS } from './capacitor-youtube-referer-patch/ios.mjs';
+import { IOS_PATCH_TARGETS, assertIosPatchPreconditions } from './capacitor-youtube-referer-patch/ios.mjs';
 
 const PLATFORM_PATCHES = [
   {
     name: 'ios',
     packageJsonPath: IOS_PACKAGE_JSON,
     targets: IOS_PATCH_TARGETS,
+    assertPreconditions: assertIosPatchPreconditions,
   },
   {
     name: 'android',
@@ -41,6 +46,14 @@ function getInstalledPlatformPatches(rootDir) {
 }
 
 export function applyCapacitorYoutubeRefererPatch(rootDir, config = {}) {
+  try {
+    return applyPatchesToApp(rootDir, config);
+  } catch (error) {
+    throw withYoutubePlayerPrefix(error);
+  }
+}
+
+function applyPatchesToApp(rootDir, config) {
   const patchConfig = getPatchConfig(config);
   const alreadyPatched = isAlreadyPatched(rootDir);
 
@@ -51,6 +64,7 @@ export function applyCapacitorYoutubeRefererPatch(rootDir, config = {}) {
       enabled: false,
       refererHeader: patchConfig.refererHeader,
       changedFiles: [],
+      skipped: [],
     };
   }
 
@@ -60,23 +74,47 @@ export function applyCapacitorYoutubeRefererPatch(rootDir, config = {}) {
   }
 
   const changedFiles = [];
+  const skipped = [];
+  const patchedPlatforms = [];
 
-  for (const { packageJsonPath, targets } of installedPlatforms) {
-    ensureSupportedCapacitorVersion(rootDir, packageJsonPath);
+  for (const platform of installedPlatforms) {
+    ensureSupportedCapacitorVersion(rootDir, platform.packageJsonPath);
 
-    for (const [relativePath, patcher] of targets) {
-      if (applyPatch(rootDir, relativePath, patcher)) {
-        changedFiles.push(relativePath);
+    try {
+      platform.assertPreconditions?.(rootDir);
+      // Plan every file in memory first so an unrecognized Capacitor file never leaves a half patched platform.
+      const plans = platform.targets.map(([relativePath, patcher]) => planPatch(rootDir, relativePath, patcher));
+      for (const plan of plans) {
+        if (plan.updated !== plan.original) {
+          writeText(plan.file, plan.updated);
+          changedFiles.push(plan.relativePath);
+        }
       }
+      patchedPlatforms.push(platform);
+    } catch (error) {
+      if (!(error instanceof PatchAnchorError)) {
+        throw error;
+      }
+      skipped.push({ platform: platform.name, reason: error.message });
+    }
+  }
+
+  if (patchConfig.enabled) {
+    const unpatched = listUnpatchedRefererTargets(rootDir, patchedPlatforms);
+    if (unpatched.length > 0) {
+      throw new Error(
+        `[YoutubePlayer] plugins.YoutubePlayer.patchRefererHeader is enabled but the Capacitor Referer patch is not installed in:\n${unpatched.map((file) => `  - ${file}`).join('\n')}\nInstall @capgo/capacitor-youtube-player, then run npx cap sync. This is unrelated to npm allowScripts.`,
+      );
     }
   }
 
   return {
-    applied: true,
+    applied: patchedPlatforms.length > 0,
     alreadyPatched,
     enabled: patchConfig.enabled,
     refererHeader: patchConfig.refererHeader,
     changedFiles,
+    skipped,
   };
 }
 
@@ -89,6 +127,16 @@ function main() {
 
   const config = parseCapacitorConfig(process.env.CAPACITOR_CONFIG);
   const result = applyCapacitorYoutubeRefererPatch(rootDir, config);
+
+  for (const { platform, reason } of result.skipped) {
+    console.warn(
+      `[YoutubePlayer] Skipped the Capacitor ${platform} Referer patch: ${reason}. The ${platform} Capacitor files were left unchanged, so the Referer workaround is not active there. Please report the installed @capacitor/${platform} version at https://github.com/Cap-go/capacitor-youtube-player/issues.`,
+    );
+  }
+
+  if (!result.applied && result.skipped.length > 0) {
+    return;
+  }
 
   if (!result.applied) {
     console.log('[YoutubePlayer] Capacitor Referer patch is disabled. Set plugins.YoutubePlayer.patchRefererHeader=true to enable it.');
@@ -113,5 +161,10 @@ function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
+  try {
+    main();
+  } catch (error) {
+    console.error(withYoutubePlayerPrefix(error).message);
+    process.exit(1);
+  }
 }

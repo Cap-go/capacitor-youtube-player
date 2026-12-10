@@ -1,6 +1,12 @@
 import path from 'node:path';
 
-import { DEFAULT_REFERER, PATCH_MARKER, replaceOnce } from './shared.mjs';
+import {
+  DEFAULT_REFERER,
+  PATCH_MARKER,
+  migrateDefaultReferer,
+  isRefererPatchContentCurrent,
+  replaceOnce,
+} from './shared.mjs';
 
 export const ANDROID_HTTP_REQUEST_HANDLER = path.join(
   'node_modules',
@@ -39,9 +45,60 @@ export const ANDROID_PATCH_TARGETS = [
  * @param {string} content
  * @returns {string}
  */
-function patchAndroidHttpRequestHandler(content) {
-  if (content.includes(PATCH_MARKER)) {
+const LEGACY_ANDROID_IS_YOUTUBE_HOST = `    private static boolean isYoutubeHost(URL url) {
+        if (url == null || url.getHost() == null) {
+            return false;
+        }
+
+        String host = url.getHost().toLowerCase(Locale.US);
+        return host.equals("youtube.com") ||
+            host.endsWith(".youtube.com") ||
+            host.equals("youtube-nocookie.com") ||
+            host.endsWith(".youtube-nocookie.com") ||
+            host.equals("youtu.be") ||
+            host.endsWith(".youtu.be");
+    }`;
+
+const CURRENT_ANDROID_IS_YOUTUBE_HOST = `    private static boolean isYoutubeHost(URL url) {
+        if (url == null || url.getHost() == null) {
+            return false;
+        }
+
+        String host = url.getHost().toLowerCase(Locale.US);
+        return host.equals("youtube.com") ||
+            host.endsWith(".youtube.com") ||
+            host.equals("youtube-nocookie.com") ||
+            host.endsWith(".youtube-nocookie.com") ||
+            host.equals("youtu.be") ||
+            host.endsWith(".youtu.be") ||
+            host.equals("googlevideo.com") ||
+            host.endsWith(".googlevideo.com") ||
+            host.equals("ytimg.com") ||
+            host.endsWith(".ytimg.com") ||
+            host.equals("gstatic.com") ||
+            host.endsWith(".gstatic.com");
+    }`;
+
+function upgradeAndroidHttpRequestHandlerHostList(content) {
+  if (content.includes('googlevideo.com')) {
     return content;
+  }
+
+  return replaceOnce(
+    content,
+    LEGACY_ANDROID_IS_YOUTUBE_HOST,
+    CURRENT_ANDROID_IS_YOUTUBE_HOST,
+    'Android HttpRequestHandler host list upgrade',
+  );
+}
+
+function patchAndroidHttpRequestHandler(content) {
+  if (isRefererPatchContentCurrent(content, ANDROID_HTTP_REQUEST_HANDLER)) {
+    return content;
+  }
+
+  if (content.includes(PATCH_MARKER)) {
+    return upgradeAndroidHttpRequestHandlerHostList(migrateDefaultReferer(content));
   }
 
   if (!content.includes('import com.getcapacitor.PluginConfig;')) {
@@ -76,19 +133,7 @@ import com.getcapacitor.PluginConfig;
         return false;
     }
 
-    private static boolean isYoutubeHost(URL url) {
-        if (url == null || url.getHost() == null) {
-            return false;
-        }
-
-        String host = url.getHost().toLowerCase(Locale.US);
-        return host.equals("youtube.com") ||
-            host.endsWith(".youtube.com") ||
-            host.equals("youtube-nocookie.com") ||
-            host.endsWith(".youtube-nocookie.com") ||
-            host.equals("youtu.be") ||
-            host.endsWith(".youtu.be");
-    }
+${CURRENT_ANDROID_IS_YOUTUBE_HOST}
 
     private static boolean isValidYoutubeReferer(String refererValue) {
         if (refererValue == null || refererValue.isBlank()) {
