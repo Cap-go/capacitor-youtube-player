@@ -1,0 +1,57 @@
+name: Android emulator issue 95 proof
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  android_emulator_issue_95:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
+      - name: Build plugin and example app APK
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          set -euo pipefail
+          bun i
+          bun run build
+          cd example-app
+          bun install --frozen-lockfile
+          bun run build
+          bunx cap sync android
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
+      - name: Run issue 95 repro flows on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/run-issue-95-emulator-proofs.sh
+      - name: Upload emulator proof artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-issue-95-emulator-proof
+          path: artifacts/issue-95/
+          if-no-files-found: warn

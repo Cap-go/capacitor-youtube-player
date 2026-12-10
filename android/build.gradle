@@ -50,6 +50,12 @@ android {
     lintOptions {
         abortOnError = false
     }
+    testOptions {
+        unitTests {
+            // Robolectric needs merged library resources to inflate the legacy player layout.
+            includeAndroidResources = true
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21

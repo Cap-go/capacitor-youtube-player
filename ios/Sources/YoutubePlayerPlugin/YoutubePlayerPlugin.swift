@@ -10,7 +10,7 @@ import UIKit
 @objc(YoutubePlayerPlugin)
 public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     static let eventHandlerName = "capgoYoutubePlayer"
-    private let pluginVersion: String = "9.0.1"
+    private let pluginVersion: String = "9.0.2"
     public let identifier = "YoutubePlayerPlugin"
     public let jsName = "YoutubePlayer"
     
