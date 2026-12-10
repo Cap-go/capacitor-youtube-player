@@ -102,6 +102,7 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: '21'
+          cache: 'gradle'
       - name: Build
         id: build_code
         run: bun run verify:android

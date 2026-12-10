@@ -577,3 +577,5 @@ if (Capacitor.isNativePlatform()) {
     console.error('Capgo notifyAppReady failed', error);
   });
 }
+
+window.__issue95ExampleReady = true;
