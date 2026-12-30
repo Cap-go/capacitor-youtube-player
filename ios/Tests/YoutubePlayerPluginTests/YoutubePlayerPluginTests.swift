@@ -99,6 +99,30 @@ class YoutubePlayerTests: XCTestCase {
         XCTAssertTrue(html.contains("videoId: 'a\\'b\\\\c\\\"d'"))
     }
 
+    func testPlayerHTMLEscapesClosingScriptTag() {
+        let payload = "x</script><script>alert(1)</script><!--"
+        let html = YoutubePlayerHTML.document(
+            videoId: payload,
+            playerId: payload,
+            playerVarsJSON: "{\"playlist\":\"\(payload)\"}",
+            origin: "https://localhost",
+            eventHandlerName: YoutubePlayerPlugin.eventHandlerName
+        )
+        let safeHTML = playerHTML()
+        for token in ["</script>", "<script"] {
+            XCTAssertEqual(html.components(separatedBy: token).count, safeHTML.components(separatedBy: token).count)
+        }
+        XCTAssertFalse(html.contains("<!--"))
+        XCTAssertTrue(html.contains("videoId: 'x\\u003C/script\\u003E"))
+    }
+
+    func testPlayerHTMLRetainsPauseRequestedBeforeReady() {
+        let html = playerHTML()
+        XCTAssertTrue(html.contains("function requestPause()"))
+        XCTAssertTrue(html.contains("window.pauseRequested = true;"))
+        XCTAssertTrue(html.contains("vars.autoplay = 0;"))
+    }
+
     func testEscapeJavaScriptEscapesControlCharacters() {
         XCTAssertEqual(YoutubePlayerHTML.escapeJavaScript("a'b\nc"), "a\\'b\\nc")
         XCTAssertEqual(YoutubePlayerHTML.escapeJavaScript("\\"), "\\\\")
@@ -361,6 +385,17 @@ class YoutubePlayerTests: XCTestCase {
         XCTAssertEqual(vars["mute"] as? Int, 1)
         XCTAssertEqual(vars["start"] as? Int, 42)
         XCTAssertEqual(vars["origin"] as? String, "https://capgo.app")
+    }
+
+    func testYoutubePlayerViewProviderIgnoresUnrepresentableStartSeconds() {
+        for value in ["1e20", "1e308", "9223372036854775808", "-1", "nan", "inf"] {
+            let vars = YoutubePlayerViewProvider.buildPlayerVars(
+                options: ["startSeconds": value],
+                videoId: "M7lc1UVf-VE",
+                origin: "https://localhost"
+            )
+            XCTAssertNil(vars["start"], value)
+        }
     }
 
     func testPluginLoadRegistersNativeSurfaceViewProvider() {

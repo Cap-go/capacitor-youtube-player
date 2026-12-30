@@ -24,6 +24,8 @@ final class YoutubePlayerViewProvider: NSObject, NativeViewProvider {
     private weak var plugin: YoutubePlayerPlugin?
     @MainActor private var webViewsBySurfaceId: [String: WKWebView] = [:]
     @MainActor private var eventBridgesBySurfaceId: [String: YoutubePlayerEventBridge] = [:]
+    /// Surfaces asked to pause; replayed on `playerReady` in case the page had not loaded its script yet.
+    @MainActor private var pendingPauses: Set<String> = []
 
     init(plugin: YoutubePlayerPlugin) {
         self.plugin = plugin
@@ -75,6 +77,7 @@ final class YoutubePlayerViewProvider: NSObject, NativeViewProvider {
     func destroyView(surfaceId: String, view: UIView) {
         let tracked = webViewsBySurfaceId.removeValue(forKey: surfaceId)
         eventBridgesBySurfaceId.removeValue(forKey: surfaceId)
+        pendingPauses.remove(surfaceId)
 
         let webView = tracked ?? (view as? WKWebView)
         if let webView = webView {
@@ -91,9 +94,22 @@ final class YoutubePlayerViewProvider: NSObject, NativeViewProvider {
 
     @MainActor
     func pauseAll() {
-        for webView in webViewsBySurfaceId.values {
-            webView.evaluateJavaScript("executePlayerCommand('pauseVideo')") { _, _ in }
+        for surfaceId in webViewsBySurfaceId.keys {
+            pendingPauses.insert(surfaceId)
+            requestPause(surfaceId: surfaceId)
         }
+    }
+
+    @MainActor
+    func playerDidBecomeReady(surfaceId: String) {
+        if pendingPauses.remove(surfaceId) != nil {
+            requestPause(surfaceId: surfaceId)
+        }
+    }
+
+    @MainActor
+    private func requestPause(surfaceId: String) {
+        webViewsBySurfaceId[surfaceId]?.evaluateJavaScript("if (window.requestPause) { requestPause(); }") { _, _ in }
     }
 
     static func buildPlayerVars(options: [String: String], videoId: String, origin: String) -> [String: Any] {
@@ -122,8 +138,9 @@ final class YoutubePlayerViewProvider: NSObject, NativeViewProvider {
         if let rawStart = options["startSeconds"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            let parsedStart = Double(rawStart),
            parsedStart.isFinite,
-           parsedStart >= 0 {
-            playerVars["start"] = Int(floor(parsedStart))
+           parsedStart >= 0,
+           let start = Int(exactly: floor(parsedStart)) {
+            playerVars["start"] = start
         }
 
         return playerVars

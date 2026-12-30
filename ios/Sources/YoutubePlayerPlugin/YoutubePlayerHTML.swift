@@ -10,6 +10,7 @@ enum YoutubePlayerHTML {
         let escapedVideoId = escapeJavaScript(videoId)
         let escapedPlayerId = escapeJavaScript(playerId)
         let escapedOrigin = escapeJavaScript(origin)
+        let safePlayerVarsJSON = escapeAngleBrackets(playerVarsJSON)
         return """
         <!DOCTYPE html>
         <html>
@@ -66,9 +67,12 @@ enum YoutubePlayerHTML {
                 }
 
                 function onYouTubeIframeAPIReady() {
-                    var vars = \(playerVarsJSON);
+                    var vars = \(safePlayerVarsJSON);
                     if (!vars.origin) {
                         vars.origin = '\(escapedOrigin)';
+                    }
+                    if (window.pauseRequested) {
+                        vars.autoplay = 0;
                     }
                     player = new YT.Player('player', {
                         videoId: '\(escapedVideoId)',
@@ -85,6 +89,18 @@ enum YoutubePlayerHTML {
                 function onPlayerReady(event) {
                     window.playerReady = true;
                     postEvent('playerReady', {});
+                    if (window.pauseRequested) {
+                        window.pauseRequested = false;
+                        player.pauseVideo();
+                    }
+                }
+
+                function requestPause() {
+                    if (window.playerReady && player) {
+                        player.pauseVideo();
+                    } else {
+                        window.pauseRequested = true;
+                    }
                 }
 
                 function onPlayerStateChange(event) {
@@ -122,7 +138,7 @@ enum YoutubePlayerHTML {
     }
 
     static func escapeJavaScript(_ string: String) -> String {
-        return string
+        let escaped = string
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "'", with: "\\'")
             .replacingOccurrences(of: "\"", with: "\\\"")
@@ -132,5 +148,13 @@ enum YoutubePlayerHTML {
             .replacingOccurrences(of: "\u{08}", with: "\\b")  // backspace
             .replacingOccurrences(of: "\u{0C}", with: "\\f")  // form feed
             .replacingOccurrences(of: "\u{00}", with: "\\0")  // null
+        return escapeAngleBrackets(escaped)
+    }
+
+    /// Keeps the HTML tokenizer from seeing `</script>` or `<!--` inside string literals; the JavaScript value is unchanged.
+    private static func escapeAngleBrackets(_ string: String) -> String {
+        return string
+            .replacingOccurrences(of: "<", with: "\\u003C")
+            .replacingOccurrences(of: ">", with: "\\u003E")
     }
 }

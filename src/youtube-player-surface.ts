@@ -54,12 +54,18 @@ export interface YoutubePlayerSurfaceOptions {
  *
  * Mounts a genuine `WKWebView` (iOS) / Android `WebView` hosting the official YouTube IFrame
  * Player API synchronized with a DOM placeholder element (`same-layer` by default), so inline
- * YouTube players scroll naturally inside DOM feeds and sit cleanly beneath headers and modals
- * in compliance with YouTube IFrame API Terms of Service.
+ * YouTube players scroll naturally inside DOM feeds in compliance with YouTube IFrame API Terms of Service.
+ *
+ * On iOS, `same-layer` places the player inside the scroll container so DOM headers and modals can
+ * cover it. On Android, native-surface 9.0.0 resolves `same-layer` to a clipped overlay above the app
+ * WebView: sticky headers and dialogs do not automatically cover the player, so call
+ * `setVisible(false)` when opening a modal and `setVisible(true)` when closing it.
  */
 export class YoutubePlayerSurface {
   public readonly surfaceId: string;
   private readonly controller: NativeViewController;
+  /** Runs controller calls one at a time: overlapping mounts and unmounts would leak its DOM observers. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(element: HTMLElement, options: YoutubePlayerSurfaceOptions) {
     const providerOptions: Record<string, string> = {
@@ -93,30 +99,45 @@ export class YoutubePlayerSurface {
   }
 
   /**
-   * Mount the native YouTube player view onto the DOM placeholder.
+   * Mount the native YouTube player view onto the DOM placeholder. A failed mount can be retried.
    */
   public async mount(): Promise<NativeViewPlacement> {
-    return this.controller.mount();
+    return this.enqueue(async () => {
+      try {
+        return await this.controller.mount();
+      } catch (error) {
+        // The controller marks itself mounted before the native call, so reset it or a retry would be a no-op.
+        await this.controller.unmount().catch(() => undefined);
+        throw error;
+      }
+    });
   }
 
   /**
-   * Toggle player visibility (for example, while a modal dialog covers the feed) without destroying playback state.
+   * Manually toggle player visibility without destroying playback state. This does not change DOM stacking:
+   * on Android, call it whenever a modal or header has to cover the player.
    */
   public async setVisible(visible: boolean): Promise<void> {
-    await this.controller.setVisible(visible);
+    await this.enqueue(() => this.controller.setVisible(visible));
   }
 
   /**
    * Re-synchronize the native player geometry and clipping bounds with the DOM placeholder.
    */
   public async syncGeometry(): Promise<void> {
-    await this.controller.syncGeometry();
+    await this.enqueue(() => this.controller.syncGeometry());
   }
 
   /**
-   * Unmount and destroy the native YouTube player view and detach DOM observers.
+   * Unmount and destroy the native YouTube player view and detach DOM observers. Waits for a pending `mount()` first.
    */
   public async unmount(): Promise<void> {
-    await this.controller.unmount();
+    await this.enqueue(() => this.controller.unmount());
+  }
+
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(operation);
+    this.queue = result.catch(() => undefined);
+    return result;
   }
 }

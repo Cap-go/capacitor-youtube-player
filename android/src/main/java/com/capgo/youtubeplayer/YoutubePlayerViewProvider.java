@@ -11,9 +11,11 @@ import android.webkit.WebView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import app.capgo.nativesurface.core.NativeViewProvider;
+import com.getcapacitor.JSObject;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.json.JSONException;
@@ -30,12 +32,15 @@ public final class YoutubePlayerViewProvider implements NativeViewProvider {
 
     public static final String VIEW_TYPE = "youtube-player";
     private static final String JS_BRIDGE_NAME = "CapgoYoutubePlayerBridge";
+    private static final String REQUEST_PAUSE_SCRIPT = "if(window.requestPause){requestPause();}";
 
     @Nullable
     private final YoutubePlayerJsBridge.EventEmitter eventEmitter;
 
     private final Supplier<String> originSupplier;
     private final ConcurrentHashMap<String, WebView> webViews = new ConcurrentHashMap<>();
+    /** Surfaces asked to pause; replayed on {@code playerReady} in case the page had not loaded its script yet. */
+    final Set<String> pendingPauses = ConcurrentHashMap.newKeySet();
 
     public YoutubePlayerViewProvider(@Nullable YoutubePlayerJsBridge.EventEmitter eventEmitter, @NonNull Supplier<String> originSupplier) {
         this.eventEmitter = eventEmitter;
@@ -65,9 +70,10 @@ public final class YoutubePlayerViewProvider implements NativeViewProvider {
         settings.setDomStorageEnabled(true);
         webView.setWebChromeClient(new WebChromeClient());
 
-        if (eventEmitter != null) {
-            webView.addJavascriptInterface(new YoutubePlayerJsBridge(eventEmitter, surfaceId), JS_BRIDGE_NAME);
-        }
+        webView.addJavascriptInterface(
+            new YoutubePlayerJsBridge((type, data) -> onPlayerEvent(surfaceId, type, data), surfaceId),
+            JS_BRIDGE_NAME
+        );
 
         webViews.put(surfaceId, webView);
 
@@ -86,6 +92,7 @@ public final class YoutubePlayerViewProvider implements NativeViewProvider {
     @Override
     public void destroyView(@NonNull String surfaceId, @NonNull View view) {
         WebView webView = webViews.remove(surfaceId);
+        pendingPauses.remove(surfaceId);
         if (webView == null && view instanceof WebView) {
             webView = (WebView) view;
         }
@@ -103,8 +110,25 @@ public final class YoutubePlayerViewProvider implements NativeViewProvider {
     }
 
     void pauseAll() {
-        for (WebView webView : webViews.values()) {
-            webView.post(() -> webView.evaluateJavascript("executePlayerCommand('pauseVideo')", null));
+        for (String surfaceId : webViews.keySet()) {
+            pendingPauses.add(surfaceId);
+            requestPause(surfaceId);
+        }
+    }
+
+    void onPlayerEvent(@NonNull String surfaceId, @NonNull String type, @NonNull JSObject data) {
+        if ("playerReady".equals(type) && pendingPauses.remove(surfaceId)) {
+            requestPause(surfaceId);
+        }
+        if (eventEmitter != null) {
+            eventEmitter.emitPlayerEvent(type, data);
+        }
+    }
+
+    private void requestPause(@NonNull String surfaceId) {
+        WebView webView = webViews.get(surfaceId);
+        if (webView != null) {
+            webView.post(() -> webView.evaluateJavascript(REQUEST_PAUSE_SCRIPT, null));
         }
     }
 

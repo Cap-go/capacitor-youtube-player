@@ -109,6 +109,13 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         var payload = body
         payload["playerId"] = playerId
         payload.removeValue(forKey: "type")
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        if type == "playerReady" {
+            Task { @MainActor [weak self] in
+                self?.surfaceViewProvider?.playerDidBecomeReady(surfaceId: playerId)
+            }
+        }
+        #endif
         notifyListeners(type, data: payload)
     }
 

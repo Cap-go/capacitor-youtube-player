@@ -4,15 +4,21 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
+import android.webkit.WebView;
 import app.capgo.nativesurface.core.NativeSurfaceRegistry;
+import com.getcapacitor.JSObject;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 
 @RunWith(RobolectricTestRunner.class)
 public class YoutubePlayerViewProviderTest {
@@ -69,6 +75,46 @@ public class YoutubePlayerViewProviderTest {
         assertEquals("http://localhost:3000", YoutubePlayerViewProvider.resolveOrigin(null, "http://localhost:3000/app"));
         assertEquals("https://localhost", YoutubePlayerViewProvider.resolveOrigin("capacitor://localhost", "invalid"));
         assertEquals("https://localhost/", YoutubePlayerViewProvider.resolveBaseUrl("https://localhost"));
+    }
+
+    @Test
+    public void testHtmlEscapesClosingScriptTagInVideoId() {
+        String videoId = "x</script><script>alert(1)</script><!--";
+        Map<String, String> options = new HashMap<>();
+        options.put("loop", "1");
+        String vars = YoutubePlayerViewProvider.buildPlayerVarsJson(options, videoId, "https://localhost");
+        String html = YoutubePlayerHtmlBuilder.build(videoId, videoId, vars, "https://localhost");
+        String safeHtml = YoutubePlayerHtmlBuilder.build("x", "x", "{}", "https://localhost");
+
+        assertEquals(safeHtml.split("</script>", -1).length, html.split("</script>", -1).length);
+        assertEquals(safeHtml.split("<script", -1).length, html.split("<script", -1).length);
+        assertFalse(html.contains("<!--"));
+        assertTrue(html.contains("videoId:'x\\u003C/script\\u003E"));
+    }
+
+    @Test
+    public void testPauseBeforeReadyIsReplayedOnceReady() {
+        List<String> events = new ArrayList<>();
+        YoutubePlayerViewProvider provider = new YoutubePlayerViewProvider((type, data) -> events.add(type), () -> "https://localhost");
+        WebView webView = (WebView) provider.createView(RuntimeEnvironment.getApplication(), "feed-1", Collections.emptyMap());
+
+        provider.pauseAll();
+        provider.onPlayerEvent("feed-1", "playerReady", new JSObject());
+        assertEquals(Collections.singletonList("playerReady"), events);
+        assertTrue(provider.pendingPauses.isEmpty());
+
+        provider.pauseAll();
+        assertTrue(provider.pendingPauses.contains("feed-1"));
+        provider.destroyView("feed-1", webView);
+        assertTrue(provider.pendingPauses.isEmpty());
+    }
+
+    @Test
+    public void testHtmlRetainsPauseRequestedBeforeReady() {
+        String html = YoutubePlayerHtmlBuilder.build("x", "x", "{}", "https://localhost");
+        assertTrue(html.contains("else{window.pauseRequested=true;}"));
+        assertTrue(html.contains("if(window.pauseRequested){vars.autoplay=0;}player=new YT.Player"));
+        assertTrue(html.contains("if(window.pauseRequested){window.pauseRequested=false;player.pauseVideo();}"));
     }
 
     @Test
