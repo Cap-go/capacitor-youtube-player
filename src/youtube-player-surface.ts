@@ -1,4 +1,8 @@
-import { NativeViewController, type NativeViewPlacement } from '@capgo/capacitor-native-surface';
+import type {
+  NativeViewController,
+  NativeViewBindingOptions,
+  NativeViewPlacement,
+} from '@capgo/capacitor-native-surface';
 
 /**
  * Options for mounting a scroll-linked inline YouTube player via `@capgo/capacitor-native-surface` Mode B.
@@ -63,7 +67,12 @@ export interface YoutubePlayerSurfaceOptions {
  */
 export class YoutubePlayerSurface {
   public readonly surfaceId: string;
-  private readonly controller: NativeViewController;
+  private readonly element: HTMLElement;
+  private readonly controllerOptions: NativeViewBindingOptions;
+  /** Created by the first `mount()`: native-surface needs `HTMLElement` at import time, so it must not load during SSR. */
+  private controller?: NativeViewController;
+  /** Visibility requested before the controller exists. */
+  private visible = true;
   /** The controller reports the requested placement on repeated mounts, so keep the resolved one until unmount. */
   private activePlacement?: NativeViewPlacement;
   /** Runs controller calls one at a time: overlapping mounts and unmounts would leak its DOM observers. */
@@ -90,14 +99,15 @@ export class YoutubePlayerSurface {
       providerOptions.startSeconds = String(Math.floor(options.startSeconds));
     }
 
-    this.controller = new NativeViewController(element, {
-      surfaceId: options.surfaceId,
+    this.surfaceId = options.surfaceId ?? `nview_${Math.random().toString(36).slice(2, 10)}`;
+    this.element = element;
+    this.controllerOptions = {
+      surfaceId: this.surfaceId,
       viewType: 'youtube-player',
       placement: options.placement ?? 'same-layer',
       scrollContainer: options.scrollContainer,
       options: providerOptions,
-    });
-    this.surfaceId = this.controller.surfaceId;
+    };
   }
 
   /**
@@ -107,12 +117,13 @@ export class YoutubePlayerSurface {
   public async mount(): Promise<NativeViewPlacement> {
     return this.enqueue(async () => {
       if (this.activePlacement) return this.activePlacement;
+      const controller = await this.loadController();
       try {
-        this.activePlacement = await this.controller.mount();
+        this.activePlacement = await controller.mount();
         return this.activePlacement;
       } catch (error) {
         // The controller marks itself mounted before the native call, so reset it or a retry would be a no-op.
-        await this.controller.unmount().catch(() => undefined);
+        await controller.unmount().catch(() => undefined);
         throw error;
       }
     });
@@ -123,24 +134,37 @@ export class YoutubePlayerSurface {
    * on Android, call it whenever a modal or header has to cover the player.
    */
   public async setVisible(visible: boolean): Promise<void> {
-    await this.enqueue(() => this.controller.setVisible(visible));
+    await this.enqueue(async () => {
+      this.visible = visible;
+      await this.controller?.setVisible(visible);
+    });
   }
 
   /**
    * Re-synchronize the native player geometry and clipping bounds with the DOM placeholder.
    */
   public async syncGeometry(): Promise<void> {
-    await this.enqueue(() => this.controller.syncGeometry());
+    await this.enqueue(async () => this.controller?.syncGeometry());
   }
 
   /**
    * Unmount and destroy the native YouTube player view and detach DOM observers. Waits for a pending `mount()` first.
    */
   public async unmount(): Promise<void> {
-    await this.enqueue(() => {
+    await this.enqueue(async () => {
       this.activePlacement = undefined;
-      return this.controller.unmount();
+      await this.controller?.unmount();
     });
+  }
+
+  private async loadController(): Promise<NativeViewController> {
+    if (!this.controller) {
+      const { NativeViewController } = await import('@capgo/capacitor-native-surface');
+      const controller = new NativeViewController(this.element, this.controllerOptions);
+      await controller.setVisible(this.visible);
+      this.controller = controller;
+    }
+    return this.controller;
   }
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {

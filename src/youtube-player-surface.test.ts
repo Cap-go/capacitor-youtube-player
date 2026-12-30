@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
 const calls: string[] = [];
+const controllerSurfaceIds: (string | undefined)[] = [];
 let mountImpl: () => Promise<string> = async () => 'same-layer';
 
 // Mirrors the native-surface 9.0.0 controller: `mounted` flips before the native call settles.
 class FakeController {
-  surfaceId = 'surface';
   mounted = false;
+  constructor(_element: HTMLElement, options: { surfaceId?: string }) {
+    controllerSurfaceIds.push(options.surfaceId);
+  }
   async mount() {
     if (this.mounted) return 'same-layer';
     this.mounted = true;
@@ -16,6 +19,7 @@ class FakeController {
     return placement;
   }
   async setVisible(visible: boolean) {
+    if (!this.mounted && visible) return;
     calls.push(`visible:${visible}`);
   }
   async syncGeometry() {
@@ -35,10 +39,34 @@ const { YoutubePlayerSurface } = await import('./youtube-player-surface');
 describe('YoutubePlayerSurface', () => {
   beforeEach(() => {
     calls.length = 0;
+    controllerSurfaceIds.length = 0;
     mountImpl = async () => 'same-layer';
   });
 
   const createSurface = () => new YoutubePlayerSurface({} as HTMLElement, { videoId: 'M7lc1UVf-VE' });
+
+  test('exposes the surface id before the controller loads and hands it over on mount', async () => {
+    const generated = createSurface();
+    expect(generated.surfaceId).toMatch(/^nview_[a-z0-9]+$/);
+    const custom = new YoutubePlayerSurface({} as HTMLElement, { videoId: 'M7lc1UVf-VE', surfaceId: 'feed-1' });
+    expect(custom.surfaceId).toBe('feed-1');
+    expect(controllerSurfaceIds).toEqual([]);
+
+    await generated.mount();
+    await custom.mount();
+    expect(controllerSurfaceIds).toEqual([generated.surfaceId, 'feed-1']);
+  });
+
+  test('calls before the first mount are safe and keep the requested visibility', async () => {
+    const surface = createSurface();
+    await surface.syncGeometry();
+    await surface.unmount();
+    await surface.setVisible(false);
+    expect(calls).toEqual([]);
+
+    await surface.mount();
+    expect(calls).toEqual(['visible:false', 'native-mount', 'observers-attached']);
+  });
 
   test('rethrows a failed mount and lets a retry reach the native plugin', async () => {
     const surface = createSurface();

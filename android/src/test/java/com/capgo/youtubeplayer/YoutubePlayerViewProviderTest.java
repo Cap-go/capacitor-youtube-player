@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
 import android.webkit.WebView;
 import app.capgo.nativesurface.core.NativeSurfaceRegistry;
 import com.getcapacitor.JSObject;
@@ -19,12 +20,16 @@ import java.util.Map;
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
+import org.robolectric.shadows.ShadowLooper;
 
 @RunWith(RobolectricTestRunner.class)
 public class YoutubePlayerViewProviderTest {
+
+    private static final String PAUSE_SCRIPT = "if(window.requestPause){requestPause();}";
 
     @Test
     public void testViewTypeConstant() {
@@ -99,10 +104,21 @@ public class YoutubePlayerViewProviderTest {
     public void testPauseBeforeReadyIsReplayedOnceReady() {
         List<String> events = new ArrayList<>();
         YoutubePlayerViewProvider provider = new YoutubePlayerViewProvider((type, data) -> events.add(type), () -> "https://localhost");
-        WebView webView = (WebView) provider.createView(RuntimeEnvironment.getApplication(), "feed-1", Collections.emptyMap());
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        WebView webView = (WebView) provider.createView(activity, "feed-1", Collections.emptyMap());
+        // View.post() only reaches the main looper once the view is attached to a window.
+        activity.setContentView(webView);
+        ShadowLooper.idleMainLooper();
 
         provider.pauseAll();
+        ShadowLooper.idleMainLooper();
+        assertEquals(PAUSE_SCRIPT, Shadows.shadowOf(webView).getLastEvaluatedJavascript());
+
+        // The shadow keeps only the last script, so overwrite it to tell the replay from the first request.
+        webView.evaluateJavascript("beforeReady", null);
         provider.onPlayerEvent("feed-1", "playerReady", new JSObject());
+        ShadowLooper.idleMainLooper();
+        assertEquals(PAUSE_SCRIPT, Shadows.shadowOf(webView).getLastEvaluatedJavascript());
         assertEquals(Collections.singletonList("playerReady"), events);
         assertTrue(provider.pendingPauses.isEmpty());
 
