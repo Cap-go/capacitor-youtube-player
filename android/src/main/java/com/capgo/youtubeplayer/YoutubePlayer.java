@@ -12,6 +12,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer;
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -35,8 +36,24 @@ public class YoutubePlayer extends Plugin {
     @Override
     public void load() {
         overlayManager = new YoutubePlayerOverlayManager(getBridge(), this::emitPlayerEvent);
-        surfaceViewProvider = new YoutubePlayerViewProvider(this::emitPlayerEvent, this::surfaceOrigin);
+        surfaceViewProvider = createSurfaceViewProvider(new WeakReference<>(this));
         NativeSurfaceRegistry.registerViewProvider(surfaceViewProvider);
+    }
+
+    /** The process-wide registry keeps the provider, so its callbacks must not keep the plugin and its Activity. */
+    private static YoutubePlayerViewProvider createSurfaceViewProvider(WeakReference<YoutubePlayer> pluginRef) {
+        return new YoutubePlayerViewProvider(
+            (type, data) -> {
+                YoutubePlayer plugin = pluginRef.get();
+                if (plugin != null) {
+                    plugin.emitPlayerEvent(type, data);
+                }
+            },
+            () -> {
+                YoutubePlayer plugin = pluginRef.get();
+                return plugin != null ? plugin.surfaceOrigin() : WebViewOriginResolver.DEFAULT_ORIGIN;
+            }
+        );
     }
 
     private Handler mainHandler() {
@@ -74,6 +91,10 @@ public class YoutubePlayer extends Plugin {
     @Override
     protected void handleOnDestroy() {
         disposeFullscreenSubscription();
+        if (surfaceViewProvider != null) {
+            surfaceViewProvider.detach();
+            surfaceViewProvider = null;
+        }
         super.handleOnDestroy();
     }
 

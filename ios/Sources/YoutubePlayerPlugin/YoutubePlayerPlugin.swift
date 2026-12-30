@@ -103,6 +103,14 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         if let backgroundObserver = backgroundObserver {
             NotificationCenter.default.removeObserver(backgroundObserver)
         }
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        if let provider = surfaceViewProvider {
+            // Capture only the provider: deinit can run on any thread and `self` must not escape it.
+            Task { @MainActor in
+                provider.destroyAll()
+            }
+        }
+        #endif
     }
 
     func handlePlayerEvent(playerId: String, type: String, body: [String: Any]) {

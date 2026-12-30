@@ -404,5 +404,29 @@ class YoutubePlayerTests: XCTestCase {
         XCTAssertNotNil(registered)
         XCTAssertEqual(registered?.viewType, "youtube-player")
     }
+
+    @MainActor
+    func testPluginDeinitDestroysTrackedSurfacePlayers() async throws {
+        plugin.load()
+        let provider = try XCTUnwrap(
+            NativeSurfaceRegistry.shared.viewProvider(type: YoutubePlayerViewProvider.providerViewType)
+                as? YoutubePlayerViewProvider
+        )
+        let container = UIView()
+        for surfaceId in ["feed-1", "feed-2"] {
+            container.addSubview(provider.createView(surfaceId: surfaceId, options: [:]))
+        }
+        XCTAssertEqual(provider.webViewsBySurfaceId.count, 2)
+
+        weak var releasedPlugin = plugin
+        plugin = nil
+        for _ in 0..<100 where !provider.webViewsBySurfaceId.isEmpty {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+
+        XCTAssertNil(releasedPlugin)
+        XCTAssertTrue(provider.webViewsBySurfaceId.isEmpty)
+        XCTAssertTrue(container.subviews.isEmpty)
+    }
     #endif
 }

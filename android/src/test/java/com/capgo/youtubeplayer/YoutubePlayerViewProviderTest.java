@@ -3,12 +3,14 @@ package com.capgo.youtubeplayer;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.webkit.WebView;
 import app.capgo.nativesurface.core.NativeSurfaceRegistry;
 import com.getcapacitor.JSObject;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -19,6 +21,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 
 @RunWith(RobolectricTestRunner.class)
 public class YoutubePlayerViewProviderTest {
@@ -123,5 +126,81 @@ public class YoutubePlayerViewProviderTest {
         NativeSurfaceRegistry.registerViewProvider(provider);
         assertNotNull(NativeSurfaceRegistry.viewProvider("youtube-player"));
         assertSame(provider, NativeSurfaceRegistry.viewProvider("youtube-player"));
+    }
+
+    @Test
+    public void testPluginTeardownDestroysPlayersAndDetachesCallbacks() {
+        List<String> events = new ArrayList<>();
+        YoutubePlayer plugin = new YoutubePlayer() {
+            @Override
+            public void emitPlayerEvent(String type, JSObject data) {
+                events.add(type);
+            }
+        };
+        plugin.load();
+        YoutubePlayerViewProvider provider = registeredProvider();
+        WebView webView = (WebView) provider.createView(RuntimeEnvironment.getApplication(), "feed-1", Collections.emptyMap());
+        provider.onPlayerEvent("feed-1", "playerReady", new JSObject());
+        assertEquals(Collections.singletonList("playerReady"), events);
+
+        plugin.handleOnDestroy();
+        assertTrue(provider.webViews.isEmpty());
+        assertTrue(Shadows.shadowOf(webView).wasDestroyCalled());
+
+        provider.onPlayerEvent("feed-1", "playerStateChange", new JSObject());
+        assertEquals(Collections.singletonList("playerReady"), events);
+
+        // The surface host still unmounts its own entry, and a late mount falls back to the default origin.
+        provider.destroyView("feed-1", webView);
+        WebView late = (WebView) provider.createView(
+            RuntimeEnvironment.getApplication(),
+            "feed-2",
+            Collections.singletonMap("videoId", "M7lc1UVf-VE")
+        );
+        assertEquals("https://localhost/", Shadows.shadowOf(late).getLastLoadDataWithBaseURL().baseUrl);
+        provider.destroyView("feed-2", late);
+    }
+
+    @Test
+    public void testRegistryDoesNotRetainPluginAfterTeardown() throws Exception {
+        assertCollected(loadPlugin(true));
+        assertNotNull(registeredProvider());
+    }
+
+    @Test
+    public void testRegistryDoesNotRetainPluginWithoutTeardown() throws Exception {
+        assertCollected(loadPlugin(false));
+
+        YoutubePlayerViewProvider provider = registeredProvider();
+        provider.onPlayerEvent("feed-1", "playerReady", new JSObject());
+        WebView webView = (WebView) provider.createView(
+            RuntimeEnvironment.getApplication(),
+            "feed-1",
+            Collections.singletonMap("videoId", "M7lc1UVf-VE")
+        );
+        assertEquals("https://localhost/", Shadows.shadowOf(webView).getLastLoadDataWithBaseURL().baseUrl);
+        provider.destroyView("feed-1", webView);
+    }
+
+    private static YoutubePlayerViewProvider registeredProvider() {
+        return (YoutubePlayerViewProvider) NativeSurfaceRegistry.viewProvider(YoutubePlayerViewProvider.VIEW_TYPE);
+    }
+
+    /** Loads a plugin in its own stack frame so that no local variable keeps it reachable. */
+    private static WeakReference<YoutubePlayer> loadPlugin(boolean destroy) {
+        YoutubePlayer plugin = new YoutubePlayer();
+        plugin.load();
+        if (destroy) {
+            plugin.handleOnDestroy();
+        }
+        return new WeakReference<>(plugin);
+    }
+
+    private static void assertCollected(WeakReference<YoutubePlayer> reference) throws InterruptedException {
+        for (int attempt = 0; attempt < 50 && reference.get() != null; attempt++) {
+            System.gc();
+            Thread.sleep(20);
+        }
+        assertNull("The registry must not retain the plugin", reference.get());
     }
 }

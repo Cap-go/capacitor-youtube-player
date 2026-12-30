@@ -35,10 +35,12 @@ public final class YoutubePlayerViewProvider implements NativeViewProvider {
     private static final String REQUEST_PAUSE_SCRIPT = "if(window.requestPause){requestPause();}";
 
     @Nullable
-    private final YoutubePlayerJsBridge.EventEmitter eventEmitter;
+    private volatile YoutubePlayerJsBridge.EventEmitter eventEmitter;
 
-    private final Supplier<String> originSupplier;
-    private final ConcurrentHashMap<String, WebView> webViews = new ConcurrentHashMap<>();
+    @Nullable
+    private volatile Supplier<String> originSupplier;
+
+    final ConcurrentHashMap<String, WebView> webViews = new ConcurrentHashMap<>();
     /** Surfaces asked to pause; replayed on {@code playerReady} in case the page had not loaded its script yet. */
     final Set<String> pendingPauses = ConcurrentHashMap.newKeySet();
 
@@ -80,7 +82,8 @@ public final class YoutubePlayerViewProvider implements NativeViewProvider {
         String rawVideoId = options.get("videoId");
         String videoId = rawVideoId != null ? rawVideoId.trim() : "";
         if (!videoId.isEmpty()) {
-            String origin = resolveOrigin(options.get("origin"), originSupplier.get());
+            Supplier<String> supplier = originSupplier;
+            String origin = resolveOrigin(options.get("origin"), supplier != null ? supplier.get() : null);
             String playerVarsJson = buildPlayerVarsJson(options, videoId, origin);
             String html = YoutubePlayerHtmlBuilder.build(videoId, surfaceId, playerVarsJson, origin);
             webView.loadDataWithBaseURL(resolveBaseUrl(origin), html, "text/html", "UTF-8", null);
@@ -93,9 +96,7 @@ public final class YoutubePlayerViewProvider implements NativeViewProvider {
     public void destroyView(@NonNull String surfaceId, @NonNull View view) {
         WebView webView = webViews.remove(surfaceId);
         pendingPauses.remove(surfaceId);
-        if (webView == null && view instanceof WebView) {
-            webView = (WebView) view;
-        }
+        // An untracked view was already destroyed, e.g. by detach() before the surface host unmounts it.
         if (webView != null) {
             webView.stopLoading();
             webView.loadUrl("about:blank");
@@ -106,6 +107,15 @@ public final class YoutubePlayerViewProvider implements NativeViewProvider {
             }
             webView.removeAllViews();
             webView.destroy();
+        }
+    }
+
+    /** Destroys every tracked player and drops the plugin callbacks. The registry may keep this provider afterwards. */
+    void detach() {
+        eventEmitter = null;
+        originSupplier = null;
+        for (Map.Entry<String, WebView> entry : webViews.entrySet()) {
+            destroyView(entry.getKey(), entry.getValue());
         }
     }
 
@@ -120,8 +130,9 @@ public final class YoutubePlayerViewProvider implements NativeViewProvider {
         if ("playerReady".equals(type) && pendingPauses.remove(surfaceId)) {
             requestPause(surfaceId);
         }
-        if (eventEmitter != null) {
-            eventEmitter.emitPlayerEvent(type, data);
+        YoutubePlayerJsBridge.EventEmitter emitter = eventEmitter;
+        if (emitter != null) {
+            emitter.emitPlayerEvent(type, data);
         }
     }
 

@@ -22,7 +22,7 @@ final class YoutubePlayerViewProvider: NSObject, NativeViewProvider {
     let viewType: String = YoutubePlayerViewProvider.providerViewType
 
     private weak var plugin: YoutubePlayerPlugin?
-    @MainActor private var webViewsBySurfaceId: [String: WKWebView] = [:]
+    @MainActor private(set) var webViewsBySurfaceId: [String: WKWebView] = [:]
     @MainActor private var eventBridgesBySurfaceId: [String: YoutubePlayerEventBridge] = [:]
     /// Surfaces asked to pause; replayed on `playerReady` in case the page had not loaded its script yet.
     @MainActor private var pendingPauses: Set<String> = []
@@ -89,6 +89,14 @@ final class YoutubePlayerViewProvider: NSObject, NativeViewProvider {
             webView.navigationDelegate = nil
             webView.uiDelegate = nil
             webView.removeFromSuperview()
+        }
+    }
+
+    /// Destroys every tracked player. The shared registry keeps the provider alive after the plugin is gone.
+    @MainActor
+    func destroyAll() {
+        for (surfaceId, webView) in webViewsBySurfaceId {
+            destroyView(surfaceId: surfaceId, view: webView)
         }
     }
 

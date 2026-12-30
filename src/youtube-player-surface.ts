@@ -64,6 +64,8 @@ export interface YoutubePlayerSurfaceOptions {
 export class YoutubePlayerSurface {
   public readonly surfaceId: string;
   private readonly controller: NativeViewController;
+  /** The controller reports the requested placement on repeated mounts, so keep the resolved one until unmount. */
+  private activePlacement?: NativeViewPlacement;
   /** Runs controller calls one at a time: overlapping mounts and unmounts would leak its DOM observers. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -99,12 +101,15 @@ export class YoutubePlayerSurface {
   }
 
   /**
-   * Mount the native YouTube player view onto the DOM placeholder. A failed mount can be retried.
+   * Mount the native YouTube player view onto the DOM placeholder and return its resolved placement.
+   * Calling it again while mounted returns the same placement. A failed mount can be retried.
    */
   public async mount(): Promise<NativeViewPlacement> {
     return this.enqueue(async () => {
+      if (this.activePlacement) return this.activePlacement;
       try {
-        return await this.controller.mount();
+        this.activePlacement = await this.controller.mount();
+        return this.activePlacement;
       } catch (error) {
         // The controller marks itself mounted before the native call, so reset it or a retry would be a no-op.
         await this.controller.unmount().catch(() => undefined);
@@ -132,7 +137,10 @@ export class YoutubePlayerSurface {
    * Unmount and destroy the native YouTube player view and detach DOM observers. Waits for a pending `mount()` first.
    */
   public async unmount(): Promise<void> {
-    await this.enqueue(() => this.controller.unmount());
+    await this.enqueue(() => {
+      this.activePlacement = undefined;
+      return this.controller.unmount();
+    });
   }
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {

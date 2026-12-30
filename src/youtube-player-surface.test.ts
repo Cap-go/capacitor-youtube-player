@@ -74,4 +74,16 @@ describe('YoutubePlayerSurface', () => {
     await Promise.all([surface.mount(), surface.unmount(), surface.mount()]);
     expect(calls).toEqual(['native-mount', 'observers-attached', 'unmount', 'native-mount', 'observers-attached']);
   });
+
+  test('repeated mounts return the resolved placement until unmount', async () => {
+    const surface = createSurface();
+    mountImpl = async () => 'overlay';
+    expect(await surface.mount()).toBe('overlay');
+    expect(await surface.mount()).toBe('overlay');
+    expect(calls).toEqual(['native-mount', 'observers-attached']);
+
+    await surface.unmount();
+    mountImpl = async () => 'same-layer';
+    expect(await surface.mount()).toBe('same-layer');
+  });
 });
