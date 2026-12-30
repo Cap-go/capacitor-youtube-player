@@ -1,6 +1,12 @@
 import XCTest
 @testable import YoutubePlayerPlugin
 
+#if canImport(CapgoNativeSurfaceCore)
+import CapgoNativeSurfaceCore
+#elseif canImport(CapgoCapacitorNativeSurface)
+import CapgoCapacitorNativeSurface
+#endif
+
 class YoutubePlayerTests: XCTestCase {
 
     var plugin: YoutubePlayerPlugin!
@@ -316,4 +322,52 @@ class YoutubePlayerTests: XCTestCase {
         let result = implementation.echo(mixed)
         XCTAssertEqual(mixed, result, "Echo should handle mixed content")
     }
+
+    #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+    func testYoutubePlayerViewProviderVarsDefaults() {
+        let vars = YoutubePlayerViewProvider.buildPlayerVars(
+            options: ["videoId": "M7lc1UVf-VE"],
+            videoId: "M7lc1UVf-VE",
+            origin: "https://localhost"
+        )
+        XCTAssertEqual(YoutubePlayerViewProvider.providerViewType, "youtube-player")
+        XCTAssertEqual(vars["playsinline"] as? Int, 1)
+        XCTAssertEqual(vars["enablejsapi"] as? Int, 1)
+        XCTAssertEqual(vars["controls"] as? Int, 1)
+        XCTAssertEqual(vars["autoplay"] as? Int, 0)
+        XCTAssertEqual(vars["origin"] as? String, "https://localhost")
+        XCTAssertNil(vars["loop"])
+        XCTAssertNil(vars["mute"])
+        XCTAssertNil(vars["start"])
+    }
+
+    func testYoutubePlayerViewProviderVarsCustomOptions() {
+        let vars = YoutubePlayerViewProvider.buildPlayerVars(
+            options: [
+                "videoId": "M7lc1UVf-VE",
+                "autoplay": "1",
+                "controls": "false",
+                "loop": "true",
+                "mute": "1",
+                "startSeconds": "42.7"
+            ],
+            videoId: "M7lc1UVf-VE",
+            origin: "https://capgo.app"
+        )
+        XCTAssertEqual(vars["autoplay"] as? Int, 1)
+        XCTAssertEqual(vars["controls"] as? Int, 0)
+        XCTAssertEqual(vars["loop"] as? Int, 1)
+        XCTAssertEqual(vars["playlist"] as? String, "M7lc1UVf-VE")
+        XCTAssertEqual(vars["mute"] as? Int, 1)
+        XCTAssertEqual(vars["start"] as? Int, 42)
+        XCTAssertEqual(vars["origin"] as? String, "https://capgo.app")
+    }
+
+    func testPluginLoadRegistersNativeSurfaceViewProvider() {
+        plugin.load()
+        let registered = NativeSurfaceRegistry.shared.viewProvider(type: YoutubePlayerViewProvider.providerViewType)
+        XCTAssertNotNil(registered)
+        XCTAssertEqual(registered?.viewType, "youtube-player")
+    }
+    #endif
 }

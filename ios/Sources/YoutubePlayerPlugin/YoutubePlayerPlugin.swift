@@ -3,6 +3,12 @@ import Capacitor
 import WebKit
 import UIKit
 
+#if canImport(CapgoNativeSurfaceCore)
+import CapgoNativeSurfaceCore
+#elseif canImport(CapgoCapacitorNativeSurface)
+import CapgoCapacitorNativeSurface
+#endif
+
 /**
  * YouTube Player Plugin for Capacitor
  * Uses WKWebView with the YouTube IFrame Player API for inline overlay playback on iOS.
@@ -18,6 +24,9 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var players: [String: PlayerInstance] = [:]
     private var eventBridges: [String: YoutubePlayerEventBridge] = [:]
     private var backgroundObserver: NSObjectProtocol?
+    #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+    private var surfaceViewProvider: YoutubePlayerViewProvider?
+    #endif
     
     // Structure to hold player information
     private struct PlayerInstance {
@@ -75,6 +84,12 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     public override func load() {
+        super.load()
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        let provider = YoutubePlayerViewProvider(plugin: self)
+        self.surfaceViewProvider = provider
+        NativeSurfaceRegistry.shared.registerViewProvider(provider)
+        #endif
         backgroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.willResignActiveNotification,
             object: nil,
@@ -101,6 +116,11 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         for playerId in players.keys {
             executeJavaScript(playerId, script: "executePlayerCommand('pauseVideo')") { _ in }
         }
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        Task { @MainActor [weak self] in
+            self?.surfaceViewProvider?.pauseAll()
+        }
+        #endif
     }
 
     private func rejectFrameError(_ error: Error, call: CAPPluginCall) {
@@ -317,7 +337,7 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// The page origin the player document is loaded with (the `refererHeader` config, default `https://localhost`).
-    private func youtubePlayerPageOrigin() -> String {
+    func youtubePlayerPageOrigin() -> String {
         YoutubePlayerReferer.pageOrigin(configured: getConfig().getString("refererHeader", YoutubePlayerReferer.defaultReferer))
     }
 

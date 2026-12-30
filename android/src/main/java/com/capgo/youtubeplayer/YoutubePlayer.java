@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.webkit.CookieManager;
+import app.capgo.nativesurface.core.NativeSurfaceRegistry;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -28,11 +29,14 @@ public class YoutubePlayer extends Plugin {
     private final Map<String, Runnable> pendingInitializeTimeouts = new HashMap<>();
 
     private YoutubePlayerOverlayManager overlayManager;
+    private YoutubePlayerViewProvider surfaceViewProvider;
     private RxBus.Subscription fullscreenReadySubscription;
 
     @Override
     public void load() {
         overlayManager = new YoutubePlayerOverlayManager(getBridge(), this::emitPlayerEvent);
+        surfaceViewProvider = new YoutubePlayerViewProvider(this::emitPlayerEvent, this::surfaceOrigin);
+        NativeSurfaceRegistry.registerViewProvider(surfaceViewProvider);
     }
 
     private Handler mainHandler() {
@@ -57,6 +61,9 @@ public class YoutubePlayer extends Plugin {
         super.handleOnPause();
         if (overlayManager != null) {
             overlayManager.pauseAll();
+        }
+        if (surfaceViewProvider != null) {
+            surfaceViewProvider.pauseAll();
         }
         YouTubePlayer player = YoutubePlayerActivity.getCurrentPlayer();
         if (player != null) {
@@ -720,6 +727,19 @@ public class YoutubePlayer extends Plugin {
 
     private String webViewOrigin() {
         return WebViewOriginResolver.readOrigin(getBridge().getWebView(), getBridge().getActivity());
+    }
+
+    private String surfaceOrigin() {
+        if (getConfig() != null) {
+            String configured = getConfig().getString("refererHeader");
+            if (configured != null && !configured.trim().isEmpty()) {
+                return configured.trim();
+            }
+        }
+        if (getBridge() != null) {
+            return webViewOrigin();
+        }
+        return WebViewOriginResolver.DEFAULT_ORIGIN;
     }
 
     private void setCookies(String cookieString) {

@@ -124,6 +124,48 @@ This plugin uses [android-youtube-player](https://github.com/PierfrancescoSoffri
 
 **Note:** Uses YouTube's iframe API internally, providing a consistent experience across platforms.
 
+## Inline feed players with `@capgo/capacitor-native-surface` (Mode B same-layer)
+
+To embed inline YouTube players that scroll naturally inside DOM feeds and stay beneath sticky headers or modals while remaining compliant with the YouTube IFrame Player API Terms of Service, use `YoutubePlayerSurface`. It mounts a genuine native `WKWebView` (iOS) / Android `WebView` hosting the YouTube IFrame Player API through `@capgo/capacitor-native-surface` **Mode B** (`viewType: 'youtube-player'`, `placement: 'same-layer'` by default).
+
+```typescript
+import { YoutubePlayer, YoutubePlayerSurface } from '@capgo/capacitor-youtube-player';
+
+const feedScroll = document.querySelector<HTMLElement>('.feed-scroll');
+const slotEl = document.querySelector<HTMLElement>('.video-slot')!;
+
+const playerSurface = new YoutubePlayerSurface(slotEl, {
+  videoId: 'dQw4w9WgXcQ',
+  autoplay: false,
+  controls: true,
+  loop: false,
+  mute: false,
+  startSeconds: 0,
+  scrollContainer: feedScroll,
+});
+
+// Listen to standard player events filtered by surfaceId
+const listener = await YoutubePlayer.addListener('playerStateChange', (event) => {
+  if (event.playerId === playerSurface.surfaceId) {
+    console.log('Player state:', event.state);
+  }
+});
+
+// Mounts a real native YouTube WebView inside the scroll container (`same-layer` on iOS, clipped overlay on Android)
+await playerSurface.mount();
+
+// Temporarily hide behind a modal without destroying playback state
+await playerSurface.setVisible(false);
+await playerSurface.setVisible(true);
+
+// Force geometry sync after manual DOM layout changes
+await playerSurface.syncGeometry();
+
+// Clean up when the feed item unmounts
+await playerSurface.unmount();
+await listener.remove();
+```
+
 ## Privacy & GDPR Compliance
 
 This plugin now supports **privacy-enhanced mode** for better GDPR compliance. When enabled, the plugin uses `youtube-nocookie.com` domain instead of `youtube.com`, which prevents YouTube from storing visitor information until they actually play the video.
