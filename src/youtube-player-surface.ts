@@ -119,8 +119,12 @@ export class YoutubePlayerSurface {
       if (this.activePlacement) return this.activePlacement;
       const controller = await this.loadController();
       try {
-        this.activePlacement = await controller.mount();
-        return this.activePlacement;
+        const placement = await controller.mount();
+        // Native mounts always start visible and the controller drops updates while unmounted, so send the
+        // requested visibility now. Otherwise an Android overlay hidden before mounting would cover an open modal.
+        await controller.syncGeometry();
+        this.activePlacement = placement;
+        return placement;
       } catch (error) {
         // The controller marks itself mounted before the native call, so reset it or a retry would be a no-op.
         await controller.unmount().catch(() => undefined);
