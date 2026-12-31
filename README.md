@@ -151,6 +151,15 @@ export default config;
 bunx cap sync
 ```
 
+With CocoaPods, the sync hook cannot edit your Podfile, so also add these lines to your app target in `ios/App/Podfile`, then run `bunx cap sync ios` again (Swift Package Manager and Android need nothing more):
+
+```ruby
+pod 'CapgoCapacitorNativeSurface', :path => '../../node_modules/@capgo/capacitor-native-surface'
+pod 'CapgoCapacitorYoutubePlayer/NativeSurface', :path => '../../node_modules/@capgo/capacitor-youtube-player'
+```
+
+Upgrading from a setup that installed `@capgo/capacitor-native-surface` in your app: set `nativeSurface: true` before you sync (Swift Package Manager builds leave Native Surface out without it), and remove `@capgo/capacitor-native-surface` from your app's `package.json` or update it to 9.1.0 or later.
+
 > **Stacking:** on iOS, `same-layer` places the player inside the scroll container, so DOM headers and modals can cover it. On Android, native-surface 9.0.0 resolves `same-layer` to a clipped overlay **above** the app WebView, so sticky headers and dialogs do not automatically cover the player. Call `setVisible(false)` when you open a modal and `setVisible(true)` when you close it.
 
 ```typescript
