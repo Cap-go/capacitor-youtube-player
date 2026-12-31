@@ -22,6 +22,8 @@ buildscript {
 
 apply plugin: 'com.android.library'
 
+def nativeSurface = findProject(':capgo-capacitor-native-surface')
+
 Properties props = new Properties()
 if (rootProject.file('local.properties').exists()) {
     props.load(rootProject.file('local.properties').newDataInputStream())
@@ -46,6 +48,16 @@ android {
     }
     buildFeatures {
         buildConfig = true
+    }
+    sourceSets {
+        main {
+            java.srcDir nativeSurface ? 'src/surface/java' : 'src/withoutSurface/java'
+        }
+        test {
+            if (!nativeSurface) {
+                java.exclude '**/YoutubePlayerViewProviderTest.java'
+            }
+        }
     }
     lintOptions {
         abortOnError = false
@@ -76,7 +88,7 @@ repositories {
 
 dependencies {
     implementation project(':capacitor-android')
-    implementation project(':capgo-capacitor-native-surface')
+    if (nativeSurface) implementation nativeSurface
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation 'androidx.legacy:legacy-support-v4:1.0.0'
     // Modern YouTube Player library

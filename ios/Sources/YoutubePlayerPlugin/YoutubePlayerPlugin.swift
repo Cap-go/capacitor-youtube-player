@@ -8,6 +8,9 @@ import CapgoNativeSurfaceCore
 #elseif canImport(CapgoCapacitorNativeSurface)
 import CapgoCapacitorNativeSurface
 #endif
+#if canImport(CapacitorNativeSurfacePlugin)
+import CapacitorNativeSurfacePlugin
+#endif
 
 /**
  * YouTube Player Plugin for Capacitor
@@ -89,6 +92,10 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         let provider = YoutubePlayerViewProvider(plugin: self)
         self.surfaceViewProvider = provider
         NativeSurfaceRegistry.shared.registerViewProvider(provider)
+        #endif
+        #if canImport(CapacitorNativeSurfacePlugin) || canImport(CapgoCapacitorNativeSurface)
+        // Apps turn this on with plugins.YoutubePlayer.nativeSurface; they never register NativeSurface themselves.
+        CapacitorNativeSurfacePlugin.ensureRegistered(on: bridge)
         #endif
         backgroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.willResignActiveNotification,

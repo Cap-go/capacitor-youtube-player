@@ -5,7 +5,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.webkit.CookieManager;
-import app.capgo.nativesurface.core.NativeSurfaceRegistry;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -37,7 +36,7 @@ public class YoutubePlayer extends Plugin {
     public void load() {
         overlayManager = new YoutubePlayerOverlayManager(getBridge(), this::emitPlayerEvent);
         surfaceViewProvider = createSurfaceViewProvider(new WeakReference<>(this));
-        NativeSurfaceRegistry.registerViewProvider(surfaceViewProvider);
+        YoutubeSurfaceRegistration.register(getBridge(), surfaceViewProvider);
     }
 
     /** The process-wide registry keeps the provider, so its callbacks must not keep the plugin and its Activity. */
