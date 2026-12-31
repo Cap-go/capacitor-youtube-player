@@ -5,12 +5,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.webkit.CookieManager;
+import app.capgo.nativesurface.core.NativeSurfaceRegistry;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer;
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -28,11 +30,30 @@ public class YoutubePlayer extends Plugin {
     private final Map<String, Runnable> pendingInitializeTimeouts = new HashMap<>();
 
     private YoutubePlayerOverlayManager overlayManager;
+    private YoutubePlayerViewProvider surfaceViewProvider;
     private RxBus.Subscription fullscreenReadySubscription;
 
     @Override
     public void load() {
         overlayManager = new YoutubePlayerOverlayManager(getBridge(), this::emitPlayerEvent);
+        surfaceViewProvider = createSurfaceViewProvider(new WeakReference<>(this));
+        NativeSurfaceRegistry.registerViewProvider(surfaceViewProvider);
+    }
+
+    /** The process-wide registry keeps the provider, so its callbacks must not keep the plugin and its Activity. */
+    private static YoutubePlayerViewProvider createSurfaceViewProvider(WeakReference<YoutubePlayer> pluginRef) {
+        return new YoutubePlayerViewProvider(
+            (type, data) -> {
+                YoutubePlayer plugin = pluginRef.get();
+                if (plugin != null) {
+                    plugin.emitPlayerEvent(type, data);
+                }
+            },
+            () -> {
+                YoutubePlayer plugin = pluginRef.get();
+                return plugin != null ? plugin.surfaceOrigin() : WebViewOriginResolver.DEFAULT_ORIGIN;
+            }
+        );
     }
 
     private Handler mainHandler() {
@@ -58,6 +79,9 @@ public class YoutubePlayer extends Plugin {
         if (overlayManager != null) {
             overlayManager.pauseAll();
         }
+        if (surfaceViewProvider != null) {
+            surfaceViewProvider.pauseAll();
+        }
         YouTubePlayer player = YoutubePlayerActivity.getCurrentPlayer();
         if (player != null) {
             player.pause();
@@ -67,6 +91,10 @@ public class YoutubePlayer extends Plugin {
     @Override
     protected void handleOnDestroy() {
         disposeFullscreenSubscription();
+        if (surfaceViewProvider != null) {
+            surfaceViewProvider.detach();
+            surfaceViewProvider = null;
+        }
         super.handleOnDestroy();
     }
 
@@ -720,6 +748,19 @@ public class YoutubePlayer extends Plugin {
 
     private String webViewOrigin() {
         return WebViewOriginResolver.readOrigin(getBridge().getWebView(), getBridge().getActivity());
+    }
+
+    private String surfaceOrigin() {
+        if (getConfig() != null) {
+            String configured = getConfig().getString("refererHeader");
+            if (configured != null && !configured.trim().isEmpty()) {
+                return configured.trim();
+            }
+        }
+        if (getBridge() != null) {
+            return webViewOrigin();
+        }
+        return WebViewOriginResolver.DEFAULT_ORIGIN;
     }
 
     private void setCookies(String cookieString) {

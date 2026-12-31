@@ -8,6 +8,7 @@ final class YoutubePlayerHtmlBuilder {
         String escapedVideoId = escapeJs(videoId);
         String escapedPlayerId = escapeJs(playerId);
         String escapedOrigin = escapeJs(origin);
+        String safePlayerVarsJson = escapeAngleBrackets(playerVarsJson);
         return (
             "<!DOCTYPE html><html><head>" +
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">" +
@@ -21,12 +22,13 @@ final class YoutubePlayerHtmlBuilder {
             "function startTimeUpdates(){stopTimeUpdates();timeUpdateInterval=setInterval(function(){if(player&&player.getCurrentTime){postEvent('currentTimeChange',{currentTime:player.getCurrentTime()});}},250);}" +
             "function stopTimeUpdates(){if(timeUpdateInterval){clearInterval(timeUpdateInterval);timeUpdateInterval=null;}}" +
             "function onYouTubeIframeAPIReady(){var vars=" +
-            playerVarsJson +
+            safePlayerVarsJson +
             ";if(!vars.origin){vars.origin='" +
             escapedOrigin +
-            "';}player=new YT.Player('player',{videoId:'" +
+            "';}if(window.pauseRequested){vars.autoplay=0;}player=new YT.Player('player',{videoId:'" +
             escapedVideoId +
-            "',playerVars:vars,events:{'onReady':function(){window.playerReady=true;postEvent('playerReady',{});},'onStateChange':function(e){postEvent('playerStateChange',{state:e.data});if(e.data===YT.PlayerState.PLAYING){startTimeUpdates();}else{stopTimeUpdates();}},'onError':function(e){postEvent('playerError',{code:e.data});},'onPlaybackRateChange':function(e){postEvent('playbackRateChange',{playbackRate:e.data});}}});}" +
+            "',playerVars:vars,events:{'onReady':function(){window.playerReady=true;postEvent('playerReady',{});if(window.pauseRequested){window.pauseRequested=false;player.pauseVideo();}},'onStateChange':function(e){postEvent('playerStateChange',{state:e.data});if(e.data===YT.PlayerState.PLAYING){startTimeUpdates();}else{stopTimeUpdates();}},'onError':function(e){postEvent('playerError',{code:e.data});},'onPlaybackRateChange':function(e){postEvent('playbackRateChange',{playbackRate:e.data});}}});}" +
+            "function requestPause(){if(window.playerReady&&player){player.pauseVideo();}else{window.pauseRequested=true;}}" +
             "function executePlayerCommand(command){var args=Array.prototype.slice.call(arguments,1);try{if(!window.playerReady||!player){return JSON.stringify({success:false,error:'Player not ready'});}var result=player[command].apply(player,args);return JSON.stringify({success:true,value:result});}catch(error){return JSON.stringify({success:false,error:error.message});}}" +
             "</script></body></html>"
         );
@@ -36,6 +38,13 @@ final class YoutubePlayerHtmlBuilder {
         if (value == null) {
             return "";
         }
-        return value.replace("\\", "\\\\").replace("'", "\\'").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+        return escapeAngleBrackets(
+            value.replace("\\", "\\\\").replace("'", "\\'").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
+        );
+    }
+
+    /** Keeps the HTML tokenizer from seeing {@code </script>} or {@code <!--} inside string literals; the JS value is unchanged. */
+    private static String escapeAngleBrackets(String value) {
+        return value.replace("<", "\\u003C").replace(">", "\\u003E");
     }
 }

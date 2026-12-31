@@ -1,6 +1,12 @@
 import XCTest
 @testable import YoutubePlayerPlugin
 
+#if canImport(CapgoNativeSurfaceCore)
+import CapgoNativeSurfaceCore
+#elseif canImport(CapgoCapacitorNativeSurface)
+import CapgoCapacitorNativeSurface
+#endif
+
 class YoutubePlayerTests: XCTestCase {
 
     var plugin: YoutubePlayerPlugin!
@@ -91,6 +97,30 @@ class YoutubePlayerTests: XCTestCase {
     func testPlayerHTMLEscapesVideoId() {
         let html = playerHTML(videoId: "a'b\\c\"d")
         XCTAssertTrue(html.contains("videoId: 'a\\'b\\\\c\\\"d'"))
+    }
+
+    func testPlayerHTMLEscapesClosingScriptTag() {
+        let payload = "x</script><script>alert(1)</script><!--"
+        let html = YoutubePlayerHTML.document(
+            videoId: payload,
+            playerId: payload,
+            playerVarsJSON: "{\"playlist\":\"\(payload)\"}",
+            origin: "https://localhost",
+            eventHandlerName: YoutubePlayerPlugin.eventHandlerName
+        )
+        let safeHTML = playerHTML()
+        for token in ["</script>", "<script"] {
+            XCTAssertEqual(html.components(separatedBy: token).count, safeHTML.components(separatedBy: token).count)
+        }
+        XCTAssertFalse(html.contains("<!--"))
+        XCTAssertTrue(html.contains("videoId: 'x\\u003C/script\\u003E"))
+    }
+
+    func testPlayerHTMLRetainsPauseRequestedBeforeReady() {
+        let html = playerHTML()
+        XCTAssertTrue(html.contains("function requestPause()"))
+        XCTAssertTrue(html.contains("window.pauseRequested = true;"))
+        XCTAssertTrue(html.contains("vars.autoplay = 0;"))
     }
 
     func testEscapeJavaScriptEscapesControlCharacters() {
@@ -316,4 +346,87 @@ class YoutubePlayerTests: XCTestCase {
         let result = implementation.echo(mixed)
         XCTAssertEqual(mixed, result, "Echo should handle mixed content")
     }
+
+    #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+    func testYoutubePlayerViewProviderVarsDefaults() {
+        let vars = YoutubePlayerViewProvider.buildPlayerVars(
+            options: ["videoId": "M7lc1UVf-VE"],
+            videoId: "M7lc1UVf-VE",
+            origin: "https://localhost"
+        )
+        XCTAssertEqual(YoutubePlayerViewProvider.providerViewType, "youtube-player")
+        XCTAssertEqual(vars["playsinline"] as? Int, 1)
+        XCTAssertEqual(vars["enablejsapi"] as? Int, 1)
+        XCTAssertEqual(vars["controls"] as? Int, 1)
+        XCTAssertEqual(vars["autoplay"] as? Int, 0)
+        XCTAssertEqual(vars["origin"] as? String, "https://localhost")
+        XCTAssertNil(vars["loop"])
+        XCTAssertNil(vars["mute"])
+        XCTAssertNil(vars["start"])
+    }
+
+    func testYoutubePlayerViewProviderVarsCustomOptions() {
+        let vars = YoutubePlayerViewProvider.buildPlayerVars(
+            options: [
+                "videoId": "M7lc1UVf-VE",
+                "autoplay": "1",
+                "controls": "false",
+                "loop": "true",
+                "mute": "1",
+                "startSeconds": "42.7"
+            ],
+            videoId: "M7lc1UVf-VE",
+            origin: "https://capgo.app"
+        )
+        XCTAssertEqual(vars["autoplay"] as? Int, 1)
+        XCTAssertEqual(vars["controls"] as? Int, 0)
+        XCTAssertEqual(vars["loop"] as? Int, 1)
+        XCTAssertEqual(vars["playlist"] as? String, "M7lc1UVf-VE")
+        XCTAssertEqual(vars["mute"] as? Int, 1)
+        XCTAssertEqual(vars["start"] as? Int, 42)
+        XCTAssertEqual(vars["origin"] as? String, "https://capgo.app")
+    }
+
+    func testYoutubePlayerViewProviderIgnoresUnrepresentableStartSeconds() {
+        for value in ["1e20", "1e308", "9223372036854775808", "-1", "nan", "inf"] {
+            let vars = YoutubePlayerViewProvider.buildPlayerVars(
+                options: ["startSeconds": value],
+                videoId: "M7lc1UVf-VE",
+                origin: "https://localhost"
+            )
+            XCTAssertNil(vars["start"], value)
+        }
+    }
+
+    func testPluginLoadRegistersNativeSurfaceViewProvider() {
+        plugin.load()
+        let registered = NativeSurfaceRegistry.shared.viewProvider(type: YoutubePlayerViewProvider.providerViewType)
+        XCTAssertNotNil(registered)
+        XCTAssertEqual(registered?.viewType, "youtube-player")
+    }
+
+    @MainActor
+    func testPluginDeinitDestroysTrackedSurfacePlayers() async throws {
+        plugin.load()
+        let provider = try XCTUnwrap(
+            NativeSurfaceRegistry.shared.viewProvider(type: YoutubePlayerViewProvider.providerViewType)
+                as? YoutubePlayerViewProvider
+        )
+        let container = UIView()
+        for surfaceId in ["feed-1", "feed-2"] {
+            container.addSubview(provider.createView(surfaceId: surfaceId, options: [:]))
+        }
+        XCTAssertEqual(provider.webViewsBySurfaceId.count, 2)
+
+        weak var releasedPlugin = plugin
+        plugin = nil
+        for _ in 0..<100 where !provider.webViewsBySurfaceId.isEmpty {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+
+        XCTAssertNil(releasedPlugin)
+        XCTAssertTrue(provider.webViewsBySurfaceId.isEmpty)
+        XCTAssertTrue(container.subviews.isEmpty)
+    }
+    #endif
 }

@@ -42,7 +42,7 @@
     "verify:ios": "xcodebuild -scheme CapgoCapacitorYoutubePlayer -destination generic/platform=iOS",
     "verify:android": "cd android && ./gradlew clean build test && cd ..",
     "verify:web": "bun run build",
-    "test": "bun run test:ios && bun run test:android && bun test src/validation.test.ts",
+    "test": "bun run test:ios && bun run test:android && bun test src",
     "test:patch": "node --test scripts/test-capacitor-referer-patch.mjs",
     "test:patch:smoke:android": "node scripts/test-capacitor-referer-smoke.mjs android",
     "test:patch:smoke:ios": "node scripts/test-capacitor-referer-smoke.mjs ios",
@@ -69,9 +69,11 @@
     "@capacitor/core": "^9.0.0",
     "@capacitor/docgen": "^0.3.1",
     "@capacitor/ios": "^9.0.0",
+    "@capgo/capacitor-native-surface": "^9.0.0",
     "@ionic/eslint-config": "^0.5.0",
     "@ionic/prettier-config": "^4.0.0",
     "@ionic/swiftlint-config": "^2.0.0",
+    "@rollup/plugin-node-resolve": "^16.1.0",
     "@types/node": "^26.0.0",
     "@typescript-eslint/eslint-plugin": "^8.70.0",
     "@typescript-eslint/parser": "^8.70.0",
@@ -79,14 +81,15 @@
     "eslint-plugin-import": "^2.31.0",
     "prettier": "^3.6.2",
     "prettier-plugin-java": "^2.7.7",
+    "prettier-pretty-check": "^0.2.0",
     "rimraf": "^6.1.0",
     "rollup": "^4.53.2",
     "swiftlint": "^2.0.0",
-    "typescript": "^6.0.3",
-    "prettier-pretty-check": "^0.2.0"
+    "typescript": "^6.0.3"
   },
   "peerDependencies": {
-    "@capacitor/core": "^9.0.0"
+    "@capacitor/core": "^9.0.0",
+    "@capgo/capacitor-native-surface": "^9.0.0"
   },
   "prettier": "@ionic/prettier-config",
   "swiftlint": "@ionic/swiftlint-config",

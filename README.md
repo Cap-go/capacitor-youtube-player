@@ -58,7 +58,7 @@ The most complete doc is available here: https://capgo.app/docs/plugins/youtube-
 v9 of `@capgo/capacitor-youtube-player` targets Capacitor 9. Update Capacitor and this plugin together, then sync the native projects:
 
 ```bash
-npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-youtube-player@^9.0.0
+npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-youtube-player@^9.0.0 @capgo/capacitor-native-surface@^9.0.0
 npx cap sync
 ```
 
@@ -90,9 +90,11 @@ Use the `capacitor-plugins` skill from `cap-go/capacitor-skills` to install the 
 If you prefer Manual Setup, install the plugin by running the following commands and follow the platform-specific instructions below:
 
 ```bash
-npm install @capgo/capacitor-youtube-player
+npm install @capgo/capacitor-youtube-player @capgo/capacitor-native-surface
 npx cap sync
 ```
+
+`@capgo/capacitor-native-surface` is a required peer dependency, even if you do not use `YoutubePlayerSurface`. Capacitor only links plugins listed in your app's own `package.json`, so install it directly in the app: without it, the Android build fails because the `:capgo-capacitor-native-surface` project is missing.
 
 ## Native Implementation
 
@@ -123,6 +125,50 @@ This plugin uses [android-youtube-player](https://github.com/PierfrancescoSoffri
 > Seeing `com.google.android.youtube.player` build errors? Upgrade to `@capgo/capacitor-youtube-player` **v8.2.0+** and run `npx cap sync android`. The plugin now uses the `android-youtube-player` library instead of the deprecated YouTube Android Player API.
 
 **Note:** Uses YouTube's iframe API internally, providing a consistent experience across platforms.
+
+## Inline feed players with `@capgo/capacitor-native-surface` (Mode B same-layer)
+
+To embed inline YouTube players that scroll naturally inside DOM feeds while remaining compliant with the YouTube IFrame Player API Terms of Service, use `YoutubePlayerSurface`. It mounts a genuine native `WKWebView` (iOS) / Android `WebView` hosting the YouTube IFrame Player API through `@capgo/capacitor-native-surface` **Mode B** (`viewType: 'youtube-player'`, `placement: 'same-layer'` by default).
+
+> **Stacking:** on iOS, `same-layer` places the player inside the scroll container, so DOM headers and modals can cover it. On Android, native-surface 9.0.0 resolves `same-layer` to a clipped overlay **above** the app WebView, so sticky headers and dialogs do not automatically cover the player. Call `setVisible(false)` when you open a modal and `setVisible(true)` when you close it.
+
+```typescript
+import { YoutubePlayer, YoutubePlayerSurface } from '@capgo/capacitor-youtube-player';
+
+const feedScroll = document.querySelector<HTMLElement>('.feed-scroll');
+const slotEl = document.querySelector<HTMLElement>('.video-slot')!;
+
+const playerSurface = new YoutubePlayerSurface(slotEl, {
+  videoId: 'dQw4w9WgXcQ',
+  autoplay: false,
+  controls: true,
+  loop: false,
+  mute: false,
+  startSeconds: 0,
+  scrollContainer: feedScroll,
+});
+
+// Listen to standard player events filtered by surfaceId
+const listener = await YoutubePlayer.addListener('playerStateChange', (event) => {
+  if (event.playerId === playerSurface.surfaceId) {
+    console.log('Player state:', event.state);
+  }
+});
+
+// Mounts a real native YouTube WebView inside the scroll container (`same-layer` on iOS, clipped overlay on Android)
+await playerSurface.mount();
+
+// Manually hide the player while a modal is open (needed on Android), without destroying playback state
+await playerSurface.setVisible(false);
+await playerSurface.setVisible(true);
+
+// Force geometry sync after manual DOM layout changes
+await playerSurface.syncGeometry();
+
+// Clean up when the feed item unmounts
+await playerSurface.unmount();
+await listener.remove();
+```
 
 ## Privacy & GDPR Compliance
 

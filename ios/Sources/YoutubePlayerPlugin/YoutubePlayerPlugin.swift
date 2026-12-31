@@ -3,6 +3,12 @@ import Capacitor
 import WebKit
 import UIKit
 
+#if canImport(CapgoNativeSurfaceCore)
+import CapgoNativeSurfaceCore
+#elseif canImport(CapgoCapacitorNativeSurface)
+import CapgoCapacitorNativeSurface
+#endif
+
 /**
  * YouTube Player Plugin for Capacitor
  * Uses WKWebView with the YouTube IFrame Player API for inline overlay playback on iOS.
@@ -18,6 +24,9 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var players: [String: PlayerInstance] = [:]
     private var eventBridges: [String: YoutubePlayerEventBridge] = [:]
     private var backgroundObserver: NSObjectProtocol?
+    #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+    private var surfaceViewProvider: YoutubePlayerViewProvider?
+    #endif
     
     // Structure to hold player information
     private struct PlayerInstance {
@@ -75,6 +84,12 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     public override func load() {
+        super.load()
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        let provider = YoutubePlayerViewProvider(plugin: self)
+        self.surfaceViewProvider = provider
+        NativeSurfaceRegistry.shared.registerViewProvider(provider)
+        #endif
         backgroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.willResignActiveNotification,
             object: nil,
@@ -88,12 +103,27 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         if let backgroundObserver = backgroundObserver {
             NotificationCenter.default.removeObserver(backgroundObserver)
         }
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        if let provider = surfaceViewProvider {
+            // Capture only the provider: deinit can run on any thread and `self` must not escape it.
+            Task { @MainActor in
+                provider.destroyAll()
+            }
+        }
+        #endif
     }
 
     func handlePlayerEvent(playerId: String, type: String, body: [String: Any]) {
         var payload = body
         payload["playerId"] = playerId
         payload.removeValue(forKey: "type")
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        if type == "playerReady" {
+            Task { @MainActor [weak self] in
+                self?.surfaceViewProvider?.playerDidBecomeReady(surfaceId: playerId)
+            }
+        }
+        #endif
         notifyListeners(type, data: payload)
     }
 
@@ -101,6 +131,11 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         for playerId in players.keys {
             executeJavaScript(playerId, script: "executePlayerCommand('pauseVideo')") { _ in }
         }
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        Task { @MainActor [weak self] in
+            self?.surfaceViewProvider?.pauseAll()
+        }
+        #endif
     }
 
     private func rejectFrameError(_ error: Error, call: CAPPluginCall) {
@@ -317,7 +352,7 @@ public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// The page origin the player document is loaded with (the `refererHeader` config, default `https://localhost`).
-    private func youtubePlayerPageOrigin() -> String {
+    func youtubePlayerPageOrigin() -> String {
         YoutubePlayerReferer.pageOrigin(configured: getConfig().getString("refererHeader", YoutubePlayerReferer.defaultReferer))
     }
 
