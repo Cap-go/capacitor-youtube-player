@@ -33,7 +33,18 @@ export interface YoutubePlayerPluginConfig {
    * @default 'https://localhost'
    */
   refererHeader?: string;
+  /**
+   * Compile in inline feed players (`YoutubePlayerSurface`, built on Native Surface).
+   * Disabled by default. Run `bunx cap sync` and rebuild the native app after changing it.
+   * Nothing else to install: the sync hook adds the native code on iOS and Android.
+   *
+   * @default false
+   */
+  nativeSurface?: boolean;
 }
+
+/** Build-time settings under `plugins.YoutubePlayer` in capacitor.config.ts. */
+export type YoutubePlayerConfig = YoutubePlayerPluginConfig;
 
 /**
  * Viewport-relative frame for native inline players (CSS pixels).
