@@ -151,7 +151,7 @@ export default config;
 bunx cap sync
 ```
 
-Upgrading from an earlier setup: set `nativeSurface: true` before you sync, and remove `@capgo/capacitor-native-surface` from your app's `package.json` unless your app uses it directly (then keep it at 9.1.0 or later).
+Upgrading from an earlier setup: set `nativeSurface: true` before you sync, and remove `@capgo/capacitor-native-surface` from your app's `package.json` unless your app uses it directly (then keep it at `^9.1.1`).
 
 > **Stacking:** on iOS, `same-layer` places the player inside the scroll container, so DOM headers and modals can cover it. On Android, native-surface 9.0.0 resolves `same-layer` to a clipped overlay **above** the app WebView, so sticky headers and dialogs do not automatically cover the player. Call `setVisible(false)` when you open a modal and `setVisible(true)` when you close it.
 
