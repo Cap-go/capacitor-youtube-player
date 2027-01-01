@@ -23,7 +23,7 @@ public class YoutubePlayer extends Plugin {
     private static final String TAG = YoutubePlayer.class.getSimpleName();
     private static final long INITIALIZE_TIMEOUT_MS = 30_000L;
 
-    private final String pluginVersion = "";
+    private final String pluginVersion = "9.1.0";
     private Handler mainHandler;
     private final Map<String, PluginCall> pendingInitializeCalls = new HashMap<>();
     private final Map<String, Runnable> pendingInitializeTimeouts = new HashMap<>();

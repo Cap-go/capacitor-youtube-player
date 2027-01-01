@@ -19,7 +19,7 @@ import CapacitorNativeSurfacePlugin
 @objc(YoutubePlayerPlugin)
 public class YoutubePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     static let eventHandlerName = "capgoYoutubePlayer"
-    private let pluginVersion: String = "9.0.4"
+    private let pluginVersion: String = "9.1.0"
     public let identifier = "YoutubePlayerPlugin"
     public let jsName = "YoutubePlayer"
     
